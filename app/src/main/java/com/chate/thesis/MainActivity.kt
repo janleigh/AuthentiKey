@@ -12,6 +12,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -43,12 +45,14 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.chate.thesis.ui.HeaderSurfaceView
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.DynamicColors
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
@@ -83,11 +87,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnGuideStartEnrollment: MaterialButton
 
     // Security Control Cards (Live Verifier & Enforcer Policy)
-    private lateinit var btnGridVerifier: View
-    private lateinit var gridVerifierStatusText: TextView
-    private lateinit var masterSwitch: SwitchMaterial
+    private lateinit var cardLiveVerifier: MaterialCardView
+    private lateinit var verifierIconContainer: View
+    private lateinit var verifierIcon: ImageView
+    private lateinit var verifierTitleText: TextView
+    private lateinit var verifierStatusSubtitle: TextView
+    private lateinit var btnChangePauseDuration: TextView
+    private lateinit var verifierStateBadge: TextView
+    private lateinit var btnVerifierPrimaryAction: MaterialButton
     private lateinit var btnGridPolicy: View
     private lateinit var gridPolicyStatusText: TextView
+    private lateinit var verifierPreferences: VerifierPreferences
+    private val pauseCountdownHandler = Handler(Looper.getMainLooper())
+    private var pauseCountdownRunnable: Runnable? = null
 
     // Sandbox
     private lateinit var testInput: EditText
@@ -258,6 +270,9 @@ class MainActivity : AppCompatActivity() {
                         val status = intent.getStringExtra("status") ?: "PENDING"
                         updateEnrollmentDisplay(keystrokeCount, progress, status)
                     }
+                    VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED -> {
+                        renderVerifierCard()
+                    }
                 }
             }
         }
@@ -287,6 +302,7 @@ class MainActivity : AppCompatActivity() {
         profileManager = ProfileManager(this, testingMode = true)
         securityLogger = SecurityLogger(this)
         keyboardPreferences = KeyboardPreferences(this)
+        verifierPreferences = VerifierPreferences(this)
 
         initViews()
         setupNavigation(savedInstanceState)
@@ -313,6 +329,7 @@ class MainActivity : AppCompatActivity() {
             IntentFilter().apply {
                 addAction(ACTION_RISK_UPDATE)
                 addAction(ACTION_ENROLLMENT_UPDATE)
+                addAction(VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED)
             }
         LocalBroadcastManager.getInstance(this).registerReceiver(riskUpdateReceiver, filter)
         refreshProfileDisplay()
@@ -323,6 +340,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        stopPauseCountdown()
         if (::headerEffectView.isInitialized) {
             headerEffectView.pauseAnimation()
         }
@@ -357,9 +375,14 @@ class MainActivity : AppCompatActivity() {
         guideStepsContainer = findViewById(R.id.guideStepsContainer)
         btnGuideStartEnrollment = findViewById(R.id.btnGuideStartEnrollment)
 
-        btnGridVerifier = findViewById(R.id.btnGridVerifier)
-        gridVerifierStatusText = findViewById(R.id.gridVerifierStatusText)
-        masterSwitch = findViewById(R.id.masterSwitch)
+        cardLiveVerifier = findViewById(R.id.cardLiveVerifier)
+        verifierIconContainer = findViewById(R.id.verifierIconContainer)
+        verifierIcon = findViewById(R.id.verifierIcon)
+        verifierTitleText = findViewById(R.id.verifierTitleText)
+        verifierStatusSubtitle = findViewById(R.id.verifierStatusSubtitle)
+        btnChangePauseDuration = findViewById(R.id.btnChangePauseDuration)
+        verifierStateBadge = findViewById(R.id.verifierStateBadge)
+        btnVerifierPrimaryAction = findViewById(R.id.btnVerifierPrimaryAction)
         btnGridPolicy = findViewById(R.id.btnGridPolicy)
         gridPolicyStatusText = findViewById(R.id.gridPolicyStatusText)
 
@@ -539,52 +562,33 @@ class MainActivity : AppCompatActivity() {
             testInput.text.clear()
         }
 
-        masterSwitch.setOnCheckedChangeListener { _, isChecked ->
+        btnVerifierPrimaryAction.setOnClickListener {
             val profile = profileManager.getProfile(DEFAULT_USER_ID)
-            if (profile != null && profile.isReady) {
-                val intent =
-                    Intent(KeystrokeIMEService.ACTION_SET_MODE).apply {
-                        putExtra("mode", if (isChecked) "VERIFY" else "IDLE")
-                        putExtra("user_id", DEFAULT_USER_ID)
-                    }
-                LocalBroadcastManager.getInstance(this).sendBroadcast(intent)
-                val msg = if (isChecked) "Continuous verification active" else "Verification standby"
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-                gridVerifierStatusText.text = if (isChecked) "Active · System Protected" else "Standby · System Inactive"
-                heroTitleText.text = if (isChecked) "Status: Active" else "Status: Standby"
-                actionText.text = if (isChecked) "ALLOW" else "STANDBY"
-                val (textColor, bgColor) =
-                    if (isChecked) {
-                        Pair(R.color.risk_allow, R.color.risk_allow_bg)
+            if (profile == null || !profile.isReady) {
+                val msg =
+                    if (profile == null) {
+                        "No enrolled profile. Complete enrollment first."
                     } else {
-                        Pair(R.color.text_secondary, R.color.surface_container_high)
+                        "Profile not ready. Complete enrollment first."
                     }
-                actionText.setTextColor(ContextCompat.getColor(this, textColor))
-                val bgDrawable = actionText.background
-                if (bgDrawable is GradientDrawable) {
-                    bgDrawable.setColor(ContextCompat.getColor(this, bgColor))
-                }
-                if (isChecked) {
-                    showKeyboardForSandbox()
-                } else {
-                    promptKeyboardSwitchIfNeeded()
-                }
-            } else if (isChecked) {
-                masterSwitch.isChecked = false
-                gridVerifierStatusText.text = if (profile == null) "Standby · No Enrolled Profile" else "Standby · Calibrating"
-                Toast.makeText(this, "Profile not ready. Complete enrollment first.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                 bottomNavigation.selectedItemId = R.id.nav_enrollment
+                return@setOnClickListener
+            }
+
+            when (verifierPreferences.getSnapshot().mode) {
+                VerifierMode.ACTIVE -> showPauseVerifierBottomSheet()
+                VerifierMode.PAUSED, VerifierMode.OFF -> {
+                    activateVerifier()
+                    showKeyboardForSandbox()
+                }
             }
         }
 
-        btnGridVerifier.setOnClickListener {
-            if (masterSwitch.isEnabled) {
-                masterSwitch.isChecked = !masterSwitch.isChecked
-            } else {
-                val profile = profileManager.getProfile(DEFAULT_USER_ID)
-                val msg = if (profile == null) "No enrolled profile. Complete enrollment first." else "Profile not ready. Complete enrollment first."
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-                bottomNavigation.selectedItemId = R.id.nav_enrollment
+        btnChangePauseDuration.setOnClickListener {
+            val profile = profileManager.getProfile(DEFAULT_USER_ID)
+            if (profile != null && profile.isReady) {
+                showPauseVerifierBottomSheet()
             }
         }
 
@@ -612,14 +616,15 @@ class MainActivity : AppCompatActivity() {
 
         resetButton.setOnClickListener {
             profileManager.deleteUser(DEFAULT_USER_ID)
+            verifierPreferences.turnOff()
             val intent =
                 Intent(KeystrokeIMEService.ACTION_SET_MODE).apply {
                     putExtra("mode", "IDLE")
                 }
             LocalBroadcastManager.getInstance(this).sendBroadcast(intent)
+            LocalBroadcastManager.getInstance(this)
+                .sendBroadcast(Intent(VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED))
 
-            masterSwitch.isChecked = false
-            gridVerifierStatusText.text = "Standby · No Enrolled Profile"
             refreshProfileDisplay()
             resetScoreDisplay()
             setEnrollmentStep(1)
@@ -902,7 +907,7 @@ class MainActivity : AppCompatActivity() {
 
         btnLaunchMonitor.setOnClickListener {
             bottomNavigation.selectedItemId = R.id.nav_dashboard
-            masterSwitch.isChecked = true
+            activateVerifier()
         }
     }
 
@@ -1411,28 +1416,15 @@ class MainActivity : AppCompatActivity() {
 
             when (profile.status) {
                 "PENDING" -> {
-                    heroTitleText.text = "Status: Calibrating"
                     enrollButton.text = getString(R.string.btn_start_enrollment)
                     enrollButton.isEnabled = true
-                    masterSwitch.isEnabled = false
-                    masterSwitch.isChecked = false
-                    gridVerifierStatusText.text = "Standby · Calibrating"
                 }
                 "READY", "ACTIVE" -> {
                     enrollButton.text = "Profile Calibrated"
                     enrollButton.isEnabled = true
-                    masterSwitch.isEnabled = true
-                    if (masterSwitch.isChecked) {
-                        heroTitleText.text = "Status: Active"
-                        gridVerifierStatusText.text = "Active · System Protected"
-                    } else {
-                        heroTitleText.text = "Status: Standby"
-                        gridVerifierStatusText.text = "Standby · System Inactive"
-                    }
                 }
             }
         } else {
-            heroTitleText.text = "Status: Standby"
             profileStatusText.text = getString(R.string.status_not_enrolled)
             keystrokeCountText.text = "0"
             enrollmentProgress.progress = 0
@@ -1441,10 +1433,8 @@ class MainActivity : AppCompatActivity() {
             enrollTelemetryPercent.text = "0%"
             enrollKeystrokeCounter.text = "Keystrokes: 0 / 250"
             enrollVectorCounter.text = "Vectors: 0 / 5"
-            masterSwitch.isEnabled = false
-            masterSwitch.isChecked = false
-            gridVerifierStatusText.text = "Standby · No Enrolled Profile"
         }
+        renderVerifierCard()
         updateGuideCard(profile)
         syncKeyboardSettingsUI()
     }
@@ -1544,7 +1534,7 @@ class MainActivity : AppCompatActivity() {
 
         if (status == "READY" || status == "ACTIVE") {
             setEnrollmentStep(4)
-            masterSwitch.isEnabled = true
+            renderVerifierCard()
             Toast.makeText(this, "🎉 Biometric Profile Calibrated!", Toast.LENGTH_LONG).show()
         }
         updateGuideCard(profile)
@@ -1593,8 +1583,250 @@ class MainActivity : AppCompatActivity() {
         actionText.setTextColor(ContextCompat.getColor(this, R.color.risk_allow))
     }
 
-    private fun promptKeyboardSwitchIfNeeded() {
-        if (!themePreferences.promptKeyboardSwitchOnDisable) return
+    private fun activateVerifier() {
+        val profile = profileManager.getProfile(DEFAULT_USER_ID)
+        if (profile == null || !profile.isReady) {
+            Toast.makeText(this, "Profile not ready. Complete enrollment first.", Toast.LENGTH_SHORT).show()
+            bottomNavigation.selectedItemId = R.id.nav_enrollment
+            return
+        }
+        verifierPreferences.activate()
+        broadcastVerifierStateChanged()
+        renderVerifierCard()
+        Toast.makeText(this, "Continuous verification active", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun pauseVerifier(interval: PauseInterval) {
+        verifierPreferences.pauseFor(interval)
+        broadcastVerifierStateChanged()
+        renderVerifierCard()
+        Toast.makeText(this, "Live Verifier paused for ${interval.label}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun turnOffVerifierIndefinitely() {
+        val previousMode = verifierPreferences.getSnapshot().mode
+        verifierPreferences.turnOff()
+        broadcastVerifierStateChanged()
+        renderVerifierCard()
+        Toast.makeText(this, "Live Verifier turned off", Toast.LENGTH_SHORT).show()
+        promptKeyboardSwitchIfNeeded(previousMode)
+    }
+
+    private fun broadcastVerifierStateChanged() {
+        LocalBroadcastManager.getInstance(this)
+            .sendBroadcast(Intent(VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED))
+    }
+
+    private fun showPauseVerifierBottomSheet() {
+        val dialog = BottomSheetDialog(this)
+        val sheetView = layoutInflater.inflate(R.layout.bottom_sheet_pause_verifier, null)
+        dialog.setContentView(sheetView)
+
+        val intervalButtons =
+            listOf(
+                R.id.btnPause5m to PauseInterval.MIN_5,
+                R.id.btnPause10m to PauseInterval.MIN_10,
+                R.id.btnPause15m to PauseInterval.MIN_15,
+                R.id.btnPause30m to PauseInterval.MIN_30,
+                R.id.btnPause1h to PauseInterval.HOUR_1,
+                R.id.btnPause2h to PauseInterval.HOUR_2,
+                R.id.btnPause8h to PauseInterval.HOUR_8,
+            )
+
+        for ((viewId, interval) in intervalButtons) {
+            val button = sheetView.findViewById<MaterialButton>(viewId)
+            button.text = interval.label
+            button.setOnClickListener {
+                dialog.dismiss()
+                pauseVerifier(interval)
+            }
+        }
+
+        sheetView.findViewById<MaterialButton>(R.id.btnPauseIndefinite).setOnClickListener {
+            dialog.dismiss()
+            turnOffVerifierIndefinitely()
+        }
+
+        dialog.show()
+    }
+
+    private fun renderVerifierCard() {
+        if (!::cardLiveVerifier.isInitialized) return
+
+        val profile = profileManager.getProfile(DEFAULT_USER_ID)
+        val primaryColor = MaterialColors.getColor(cardLiveVerifier, com.google.android.material.R.attr.colorPrimary)
+        val onPrimaryColor = MaterialColors.getColor(cardLiveVerifier, com.google.android.material.R.attr.colorOnPrimary)
+        val primaryContainer = MaterialColors.getColor(cardLiveVerifier, com.google.android.material.R.attr.colorPrimaryContainer)
+        val onPrimaryContainer = MaterialColors.getColor(cardLiveVerifier, com.google.android.material.R.attr.colorOnPrimaryContainer)
+        val surfaceContainer = MaterialColors.getColor(cardLiveVerifier, com.google.android.material.R.attr.colorSurfaceContainer)
+        val onSurface = MaterialColors.getColor(cardLiveVerifier, com.google.android.material.R.attr.colorOnSurface)
+        val onSurfaceVariant = MaterialColors.getColor(cardLiveVerifier, com.google.android.material.R.attr.colorOnSurfaceVariant)
+        val outlineVariant = MaterialColors.getColor(cardLiveVerifier, com.google.android.material.R.attr.colorOutlineVariant)
+
+        if (profile == null || !profile.isReady) {
+            stopPauseCountdown()
+            cardLiveVerifier.setCardBackgroundColor(surfaceContainer)
+            cardLiveVerifier.strokeColor = outlineVariant
+            verifierIconContainer.backgroundTintList = ColorStateList.valueOf(outlineVariant)
+            verifierIcon.setImageResource(R.drawable.ic_shield_biometric)
+            verifierIcon.imageTintList = ColorStateList.valueOf(onSurfaceVariant)
+            verifierTitleText.setTextColor(onSurface)
+            verifierStatusSubtitle.setTextColor(onSurfaceVariant)
+            verifierStatusSubtitle.text = if (profile == null) "No enrolled profile" else "Calibrating"
+            btnChangePauseDuration.visibility = View.GONE
+            applyBadgeStyle(
+                verifierStateBadge,
+                if (profile == null) "SETUP" else "CALIBRATING",
+                onSurfaceVariant,
+                ContextCompat.getColor(this, R.color.surface_container_high),
+            )
+            btnVerifierPrimaryAction.text = getString(R.string.verifier_action_complete_enrollment)
+            btnVerifierPrimaryAction.backgroundTintList = ColorStateList.valueOf(primaryColor)
+            btnVerifierPrimaryAction.setTextColor(onPrimaryColor)
+            heroTitleText.text = if (profile == null) "Status: Standby" else "Status: Calibrating"
+            applyHeroActionBadge("STANDBY", R.color.text_secondary, R.color.surface_container_high)
+            return
+        }
+
+        val snapshot = verifierPreferences.getSnapshot()
+        if (snapshot.autoResumed) {
+            broadcastVerifierStateChanged()
+        }
+
+        when (snapshot.mode) {
+            VerifierMode.ACTIVE -> {
+                stopPauseCountdown()
+                cardLiveVerifier.setCardBackgroundColor(primaryContainer)
+                cardLiveVerifier.strokeColor = primaryColor
+                verifierIconContainer.backgroundTintList = ColorStateList.valueOf(primaryColor)
+                verifierIcon.setImageResource(R.drawable.ic_shield_biometric)
+                verifierIcon.imageTintList = ColorStateList.valueOf(onPrimaryColor)
+                verifierTitleText.setTextColor(onPrimaryContainer)
+                verifierStatusSubtitle.setTextColor(onPrimaryContainer)
+                verifierStatusSubtitle.text = "Continuous protection running"
+                btnChangePauseDuration.visibility = View.GONE
+                applyBadgeStyle(
+                    verifierStateBadge,
+                    "ACTIVE",
+                    ContextCompat.getColor(this, R.color.risk_allow),
+                    ContextCompat.getColor(this, R.color.risk_allow_bg),
+                )
+                btnVerifierPrimaryAction.text = getString(R.string.verifier_action_pause_or_off)
+                btnVerifierPrimaryAction.backgroundTintList = ColorStateList.valueOf(primaryColor)
+                btnVerifierPrimaryAction.setTextColor(onPrimaryColor)
+                heroTitleText.text = "Status: Active"
+                applyHeroActionBadge("ALLOW", R.color.risk_allow, R.color.risk_allow_bg)
+            }
+            VerifierMode.PAUSED -> {
+                val warnColor = ContextCompat.getColor(this, R.color.risk_warn)
+                val warnBg = ContextCompat.getColor(this, R.color.risk_warn_bg)
+                val warnContainer = ContextCompat.getColor(this, R.color.risk_warn_container)
+                cardLiveVerifier.setCardBackgroundColor(warnContainer)
+                cardLiveVerifier.strokeColor = warnColor
+                verifierIconContainer.backgroundTintList = ColorStateList.valueOf(warnColor)
+                verifierIcon.setImageResource(R.drawable.ic_pause_circle)
+                verifierIcon.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.white))
+                verifierTitleText.setTextColor(onSurface)
+                verifierStatusSubtitle.setTextColor(onSurfaceVariant)
+                verifierStatusSubtitle.text = "Resumes in ${formatRemainingDuration(snapshot.remainingMs)}"
+                btnChangePauseDuration.visibility = View.VISIBLE
+                applyBadgeStyle(verifierStateBadge, "PAUSED", warnColor, warnBg)
+                btnVerifierPrimaryAction.text = getString(R.string.verifier_action_resume_now)
+                btnVerifierPrimaryAction.backgroundTintList = ColorStateList.valueOf(warnColor)
+                btnVerifierPrimaryAction.setTextColor(ContextCompat.getColor(this, R.color.white))
+                heroTitleText.text = "Status: Paused"
+                applyHeroActionBadge("PAUSED", R.color.risk_warn, R.color.risk_warn_bg)
+                scheduleNextPauseTick()
+            }
+            VerifierMode.OFF -> {
+                stopPauseCountdown()
+                cardLiveVerifier.setCardBackgroundColor(surfaceContainer)
+                cardLiveVerifier.strokeColor = outlineVariant
+                verifierIconContainer.backgroundTintList = ColorStateList.valueOf(outlineVariant)
+                verifierIcon.setImageResource(R.drawable.ic_shield_biometric)
+                verifierIcon.imageTintList = ColorStateList.valueOf(onSurfaceVariant)
+                verifierTitleText.setTextColor(onSurface)
+                verifierStatusSubtitle.setTextColor(onSurfaceVariant)
+                verifierStatusSubtitle.text = "Protection disabled"
+                btnChangePauseDuration.visibility = View.GONE
+                applyBadgeStyle(
+                    verifierStateBadge,
+                    "OFF",
+                    onSurfaceVariant,
+                    ContextCompat.getColor(this, R.color.surface_container_high),
+                )
+                btnVerifierPrimaryAction.text = getString(R.string.verifier_action_activate)
+                btnVerifierPrimaryAction.backgroundTintList = ColorStateList.valueOf(primaryColor)
+                btnVerifierPrimaryAction.setTextColor(onPrimaryColor)
+                heroTitleText.text = "Status: Standby"
+                applyHeroActionBadge("STANDBY", R.color.text_secondary, R.color.surface_container_high)
+            }
+        }
+    }
+
+    private fun applyBadgeStyle(
+        badge: TextView,
+        label: String,
+        textColor: Int,
+        bgColor: Int,
+    ) {
+        badge.text = label
+        badge.setTextColor(textColor)
+        val bgDrawable = badge.background?.mutate()
+        if (bgDrawable is GradientDrawable) {
+            bgDrawable.setColor(bgColor)
+            badge.background = bgDrawable
+        }
+    }
+
+    private fun applyHeroActionBadge(
+        label: String,
+        textColorRes: Int,
+        bgColorRes: Int,
+    ) {
+        applyBadgeStyle(
+            actionText,
+            label,
+            ContextCompat.getColor(this, textColorRes),
+            ContextCompat.getColor(this, bgColorRes),
+        )
+    }
+
+    private fun scheduleNextPauseTick() {
+        stopPauseCountdown()
+        val runnable =
+            Runnable {
+                renderVerifierCard()
+            }
+        pauseCountdownRunnable = runnable
+        pauseCountdownHandler.postDelayed(runnable, 1_000L)
+    }
+
+    private fun stopPauseCountdown() {
+        pauseCountdownRunnable?.let { pauseCountdownHandler.removeCallbacks(it) }
+        pauseCountdownRunnable = null
+    }
+
+    private fun isThesisKeyboardSelected(): Boolean {
+        val currentInputMethodId =
+            Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.DEFAULT_INPUT_METHOD,
+            )
+        return currentInputMethodId != null && currentInputMethodId.startsWith(packageName)
+    }
+
+    private fun promptKeyboardSwitchIfNeeded(previousMode: VerifierMode) {
+        if (
+            !shouldPromptKeyboardSwitch(
+                previousMode = previousMode,
+                newMode = VerifierMode.OFF,
+                promptSettingEnabled = themePreferences.promptKeyboardSwitchOnDisable,
+                isThesisKeyboardSelected = isThesisKeyboardSelected(),
+            )
+        ) {
+            return
+        }
 
         val dialogView = layoutInflater.inflate(R.layout.dialog_switch_keyboard, null)
         val checkDontShowAgain = dialogView.findViewById<CheckBox>(R.id.checkDontShowAgain)

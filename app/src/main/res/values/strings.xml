@@ -64,4 +64,14 @@
     <string name="dialog_switch_keyboard_positive">Switch Keyboard</string>
     <string name="dialog_switch_keyboard_negative">Keep AuthentiKey</string>
     <string name="dialog_dont_show_again">Don\'t show again</string>
+
+    <!-- Live Verifier Command Card & Timed Pause -->
+    <string name="verifier_pause_sheet_title">Pause Live Verifier</string>
+    <string name="verifier_pause_sheet_subtitle">Verification will automatically resume when the timer ends.</string>
+    <string name="verifier_turn_off_indefinite">Turn off until I re-enable</string>
+    <string name="verifier_action_pause_or_off">Pause / Turn Off</string>
+    <string name="verifier_action_resume_now">Resume Now</string>
+    <string name="verifier_action_activate">Activate Live Verifier</string>
+    <string name="verifier_action_complete_enrollment">Complete Enrollment</string>
+    <string name="verifier_change_duration">Change</string>
 </resources>

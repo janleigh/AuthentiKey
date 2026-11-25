@@ -37,19 +37,20 @@ class SecurityControlsLayoutContractTest {
     }
 
     @Test
-    fun testMasterSwitchInSecurityControlsAndPreservedIds() {
+    fun testLiveVerifierCommandCardInSecurityControlsAndPreservedIds() {
         val xml = loadLayoutXml()
-        assertTrue("masterSwitch must exist", xml.contains("@+id/masterSwitch"))
-        assertTrue("btnGridVerifier must exist", xml.contains("@+id/btnGridVerifier"))
-        assertTrue("gridVerifierStatusText must exist", xml.contains("@+id/gridVerifierStatusText"))
+        assertTrue("cardLiveVerifier must exist", xml.contains("@+id/cardLiveVerifier"))
+        assertTrue("btnVerifierPrimaryAction must exist", xml.contains("@+id/btnVerifierPrimaryAction"))
+        assertTrue("verifierStateBadge must exist", xml.contains("@+id/verifierStateBadge"))
+        assertTrue("verifierStatusSubtitle must exist", xml.contains("@+id/verifierStatusSubtitle"))
+        assertTrue("btnChangePauseDuration must exist", xml.contains("@+id/btnChangePauseDuration"))
         assertTrue("btnGridPolicy must exist", xml.contains("@+id/btnGridPolicy"))
         assertTrue("gridPolicyStatusText must exist", xml.contains("@+id/gridPolicyStatusText"))
 
-        // Ensure masterSwitch is NOT inside the sandbox container card
         val sandboxIndex = xml.indexOf("sandboxContainerCard")
-        val masterSwitchIndex = xml.indexOf("@+id/masterSwitch")
+        val verifierCardIndex = xml.indexOf("@+id/cardLiveVerifier")
         val securityControlsIndex = xml.indexOf("Security controls", ignoreCase = true)
         assertTrue("Security controls section must exist", securityControlsIndex >= 0)
-        assertTrue("masterSwitch must appear before sandboxContainerCard", masterSwitchIndex < sandboxIndex)
+        assertTrue("cardLiveVerifier must appear before sandboxContainerCard", verifierCardIndex < sandboxIndex)
     }
 }

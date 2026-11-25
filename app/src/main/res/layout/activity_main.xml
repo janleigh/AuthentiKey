@@ -346,57 +346,121 @@
                         android:orientation="vertical"
                         android:layout_marginBottom="16dp">
 
-                        <!-- Card 1: Live Verifier Master Switch -->
-                        <LinearLayout
-                            android:id="@+id/btnGridVerifier"
+                        <!-- Card 1: Live Verifier Master Command Card -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/cardLiveVerifier"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:minHeight="72dp"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="12dp"
-                            android:background="@drawable/card_feature_grid_bg"
-                            android:clickable="true"
-                            android:focusable="true">
-
-                            <ImageView
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
-                                android:src="@drawable/ic_shield_biometric"
-                                app:tint="?attr/colorPrimary" />
+                            app:cardBackgroundColor="?attr/colorSurfaceContainer"
+                            app:cardCornerRadius="24dp"
+                            app:cardElevation="0dp"
+                            app:strokeColor="?attr/colorOutlineVariant"
+                            app:strokeWidth="1dp">
 
                             <LinearLayout
-                                android:layout_width="0dp"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
                                 android:orientation="vertical"
-                                android:layout_marginStart="14dp"
-                                android:layout_marginEnd="10dp">
+                                android:padding="18dp">
 
-                                <TextView
-                                    android:layout_width="wrap_content"
+                                <LinearLayout
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Live Verifier"
-                                    android:textColor="?attr/colorOnSurface"
-                                    android:textSize="15sp"
-                                    android:fontFamily="sans-serif-medium" />
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical">
 
-                                <TextView
-                                    android:id="@+id/gridVerifierStatusText"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Standby · System Inactive"
-                                    android:textColor="?attr/colorOnSurfaceVariant"
-                                    android:textSize="12sp"
-                                    android:layout_marginTop="2dp" />
+                                    <FrameLayout
+                                        android:id="@+id/verifierIconContainer"
+                                        android:layout_width="44dp"
+                                        android:layout_height="44dp"
+                                        android:background="@drawable/squircle_status_bg">
+
+                                        <ImageView
+                                            android:id="@+id/verifierIcon"
+                                            android:layout_width="24dp"
+                                            android:layout_height="24dp"
+                                            android:layout_gravity="center"
+                                            android:src="@drawable/ic_shield_biometric"
+                                            app:tint="?attr/colorOnPrimary" />
+                                    </FrameLayout>
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical"
+                                        android:layout_marginStart="14dp"
+                                        android:layout_marginEnd="10dp">
+
+                                        <TextView
+                                            android:id="@+id/verifierTitleText"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="Live Verifier"
+                                            android:textColor="?attr/colorOnSurface"
+                                            android:textSize="17sp"
+                                            android:fontFamily="sans-serif-bold"
+                                            android:letterSpacing="-0.01" />
+
+                                        <LinearLayout
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:orientation="horizontal"
+                                            android:gravity="center_vertical"
+                                            android:layout_marginTop="2dp">
+
+                                            <TextView
+                                                android:id="@+id/verifierStatusSubtitle"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="Protection disabled"
+                                                android:textColor="?attr/colorOnSurfaceVariant"
+                                                android:textSize="13sp" />
+
+                                            <TextView
+                                                android:id="@+id/btnChangePauseDuration"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginStart="8dp"
+                                                android:paddingHorizontal="6dp"
+                                                android:paddingVertical="2dp"
+                                                android:text="@string/verifier_change_duration"
+                                                android:textColor="@color/risk_warn"
+                                                android:textSize="13sp"
+                                                android:fontFamily="sans-serif-bold"
+                                                android:clickable="true"
+                                                android:focusable="true"
+                                                android:background="?attr/selectableItemBackgroundBorderless"
+                                                android:visibility="gone" />
+                                        </LinearLayout>
+                                    </LinearLayout>
+
+                                    <TextView
+                                        android:id="@+id/verifierStateBadge"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="OFF"
+                                        android:textColor="?attr/colorOnSurfaceVariant"
+                                        android:textSize="11sp"
+                                        android:fontFamily="sans-serif-bold"
+                                        android:letterSpacing="0.06"
+                                        android:paddingHorizontal="10dp"
+                                        android:paddingVertical="4dp"
+                                        android:background="@drawable/badge_status_container" />
+                                </LinearLayout>
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnVerifierPrimaryAction"
+                                    style="@style/Widget.Material3.Button"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="52dp"
+                                    android:layout_marginTop="16dp"
+                                    android:text="@string/verifier_action_activate"
+                                    android:textSize="14sp"
+                                    android:fontFamily="sans-serif-medium"
+                                    app:cornerRadius="16dp" />
                             </LinearLayout>
-
-                            <com.google.android.material.switchmaterial.SwitchMaterial
-                                android:id="@+id/masterSwitch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
 
                         <!-- Card 2: Enforcer Policy -->
                         <LinearLayout
