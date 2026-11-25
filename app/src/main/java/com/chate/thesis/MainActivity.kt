@@ -576,12 +576,12 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            when (verifierPreferences.getSnapshot().mode) {
-                VerifierMode.ACTIVE -> showPauseVerifierBottomSheet()
-                VerifierMode.PAUSED, VerifierMode.OFF -> {
-                    activateVerifier()
-                    showKeyboardForSandbox()
-                }
+            val snapshot = verifierPreferences.getSnapshot()
+            if (shouldOpenPauseSheetOnPrimaryClick(snapshot)) {
+                showPauseVerifierBottomSheet()
+            } else {
+                activateVerifier()
+                showKeyboardForSandbox()
             }
         }
 
@@ -625,8 +625,8 @@ class MainActivity : AppCompatActivity() {
             LocalBroadcastManager.getInstance(this)
                 .sendBroadcast(Intent(VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED))
 
-            refreshProfileDisplay()
             resetScoreDisplay()
+            refreshProfileDisplay()
             setEnrollmentStep(1)
             resetMonkeytypeWords()
             Toast.makeText(this, "Biometric profile deleted & reset", Toast.LENGTH_SHORT).show()
@@ -1715,27 +1715,33 @@ class MainActivity : AppCompatActivity() {
                 btnVerifierPrimaryAction.backgroundTintList = ColorStateList.valueOf(primaryColor)
                 btnVerifierPrimaryAction.setTextColor(onPrimaryColor)
                 heroTitleText.text = "Status: Active"
-                applyHeroActionBadge("ALLOW", R.color.risk_allow, R.color.risk_allow_bg)
+                if (shouldResetHeroBadgeToAllow(actionText.text.toString())) {
+                    applyHeroActionBadge("ALLOW", R.color.risk_allow, R.color.risk_allow_bg)
+                }
             }
             VerifierMode.PAUSED -> {
                 val warnColor = ContextCompat.getColor(this, R.color.risk_warn)
                 val warnBg = ContextCompat.getColor(this, R.color.risk_warn_bg)
                 val warnContainer = ContextCompat.getColor(this, R.color.risk_warn_container)
+                val warnButtonBg = ContextCompat.getColor(this, R.color.risk_warn_button)
+                val onWarnButton = ContextCompat.getColor(this, R.color.on_risk_warn_button)
+                val warnOnContainer = ContextCompat.getColor(this, R.color.risk_warn_on_container)
                 cardLiveVerifier.setCardBackgroundColor(warnContainer)
                 cardLiveVerifier.strokeColor = warnColor
-                verifierIconContainer.backgroundTintList = ColorStateList.valueOf(warnColor)
+                verifierIconContainer.backgroundTintList = ColorStateList.valueOf(warnButtonBg)
                 verifierIcon.setImageResource(R.drawable.ic_pause_circle)
-                verifierIcon.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.white))
+                verifierIcon.imageTintList = ColorStateList.valueOf(onWarnButton)
                 verifierTitleText.setTextColor(onSurface)
                 verifierStatusSubtitle.setTextColor(onSurfaceVariant)
                 verifierStatusSubtitle.text = "Resumes in ${formatRemainingDuration(snapshot.remainingMs)}"
+                btnChangePauseDuration.setTextColor(warnOnContainer)
                 btnChangePauseDuration.visibility = View.VISIBLE
-                applyBadgeStyle(verifierStateBadge, "PAUSED", warnColor, warnBg)
+                applyBadgeStyle(verifierStateBadge, "PAUSED", warnOnContainer, warnBg)
                 btnVerifierPrimaryAction.text = getString(R.string.verifier_action_resume_now)
-                btnVerifierPrimaryAction.backgroundTintList = ColorStateList.valueOf(warnColor)
-                btnVerifierPrimaryAction.setTextColor(ContextCompat.getColor(this, R.color.white))
+                btnVerifierPrimaryAction.backgroundTintList = ColorStateList.valueOf(warnButtonBg)
+                btnVerifierPrimaryAction.setTextColor(onWarnButton)
                 heroTitleText.text = "Status: Paused"
-                applyHeroActionBadge("PAUSED", R.color.risk_warn, R.color.risk_warn_bg)
+                applyHeroActionBadge("PAUSED", R.color.risk_warn_on_container, R.color.risk_warn_bg)
                 scheduleNextPauseTick()
             }
             VerifierMode.OFF -> {

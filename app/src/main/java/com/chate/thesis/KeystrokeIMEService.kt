@@ -203,7 +203,7 @@ class KeystrokeIMEService : InputMethodService() {
                         }
                     }
                     VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED -> {
-                        syncModeFromPreferences(resetRiskIfActive = true)
+                        syncModeFromPreferences(resetRiskIfActive = false)
                     }
                     KeyboardPreferences.ACTION_SETTINGS_CHANGED -> {
                         applyKeyboardPreferences()
@@ -1512,11 +1512,14 @@ class KeystrokeIMEService : InputMethodService() {
 
     private fun checkAndFlush() {
         if (currentMode == "IDLE") {
-            if (::verifierPreferences.isInitialized && verifierPreferences.getSnapshot().autoResumed) {
-                syncModeFromPreferences(resetRiskIfActive = true, broadcastAutoResume = true)
-            } else {
-                eventBuffer.clear()
+            if (::verifierPreferences.isInitialized) {
+                val snapshot = verifierPreferences.getSnapshot()
+                if (snapshot.mode == VerifierMode.ACTIVE && profileManager.getProfile(currentUserId)?.isReady == true) {
+                    syncModeFromPreferences(resetRiskIfActive = true, broadcastAutoResume = snapshot.autoResumed)
+                    return
+                }
             }
+            eventBuffer.clear()
             return
         }
 

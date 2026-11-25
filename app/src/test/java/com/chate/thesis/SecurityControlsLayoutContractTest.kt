@@ -52,5 +52,32 @@ class SecurityControlsLayoutContractTest {
         val securityControlsIndex = xml.indexOf("Security controls", ignoreCase = true)
         assertTrue("Security controls section must exist", securityControlsIndex >= 0)
         assertTrue("cardLiveVerifier must appear before sandboxContainerCard", verifierCardIndex < sandboxIndex)
+        assertTrue(
+            "btnChangePauseDuration must have 48dp minimum touch target",
+            xml.contains("android:minHeight=\"48dp\""),
+        )
+        assertTrue(
+            "verifierStatusSubtitle must use layout_weight to avoid clipping Change",
+            xml.contains("android:ellipsize=\"end\""),
+        )
+    }
+
+    @Test
+    fun testWarningContrastTokensDefinedInLightAndDarkThemes() {
+        val lightColors =
+            listOf(
+                File("app/src/main/res/values/colors.xml"),
+                File("src/main/res/values/colors.xml"),
+            ).first { it.exists() }.readText()
+        val darkColors =
+            listOf(
+                File("app/src/main/res/values-night/colors.xml"),
+                File("src/main/res/values-night/colors.xml"),
+            ).first { it.exists() }.readText()
+
+        for (token in listOf("risk_warn_button", "on_risk_warn_button", "risk_warn_on_container")) {
+            assertTrue("Light colors must define $token", lightColors.contains("name=\"$token\""))
+            assertTrue("Dark colors must define $token", darkColors.contains("name=\"$token\""))
+        }
     }
 }

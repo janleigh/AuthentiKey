@@ -101,4 +101,26 @@ class VerifierStateTest {
         assertFalse(shouldPromptKeyboardSwitch(VerifierMode.ACTIVE, VerifierMode.OFF, false, true))
         assertFalse(shouldPromptKeyboardSwitch(VerifierMode.ACTIVE, VerifierMode.OFF, true, false))
     }
+
+    @Test
+    fun primaryClickDoesNotOpenPauseSheetWhenJustAutoResumed() {
+        val activeNormal = resolveVerifierState(VerifierMode.ACTIVE, 0L, nowMs = 5_000L)
+        assertTrue(shouldOpenPauseSheetOnPrimaryClick(activeNormal))
+
+        val justAutoResumed = resolveVerifierState(VerifierMode.PAUSED, pauseUntilEpochMs = 5_000L, nowMs = 5_000L)
+        assertFalse(shouldOpenPauseSheetOnPrimaryClick(justAutoResumed))
+
+        val stillPaused = resolveVerifierState(VerifierMode.PAUSED, pauseUntilEpochMs = 10_000L, nowMs = 5_000L)
+        assertFalse(shouldOpenPauseSheetOnPrimaryClick(stillPaused))
+    }
+
+    @Test
+    fun heroBadgeOnlyResetsToAllowFromNonActiveLabels() {
+        assertTrue(shouldResetHeroBadgeToAllow("STANDBY"))
+        assertTrue(shouldResetHeroBadgeToAllow("PAUSED"))
+        assertFalse(shouldResetHeroBadgeToAllow("ALLOW"))
+        assertFalse(shouldResetHeroBadgeToAllow("WARN"))
+        assertFalse(shouldResetHeroBadgeToAllow("STEP-UP"))
+        assertFalse(shouldResetHeroBadgeToAllow("BLOCK"))
+    }
 }

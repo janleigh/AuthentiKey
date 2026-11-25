@@ -91,3 +91,9 @@ fun shouldPromptKeyboardSwitch(
         isThesisKeyboardSelected &&
         newMode == VerifierMode.OFF &&
         previousMode != VerifierMode.OFF
+
+fun shouldOpenPauseSheetOnPrimaryClick(snapshot: VerifierSnapshot): Boolean =
+    snapshot.mode == VerifierMode.ACTIVE && !snapshot.autoResumed
+
+fun shouldResetHeroBadgeToAllow(currentLabel: String): Boolean =
+    currentLabel == "STANDBY" || currentLabel == "PAUSED"

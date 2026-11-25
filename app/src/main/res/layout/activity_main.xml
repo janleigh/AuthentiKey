@@ -403,7 +403,7 @@
                                             android:letterSpacing="-0.01" />
 
                                         <LinearLayout
-                                            android:layout_width="wrap_content"
+                                            android:layout_width="match_parent"
                                             android:layout_height="wrap_content"
                                             android:orientation="horizontal"
                                             android:gravity="center_vertical"
@@ -411,8 +411,11 @@
 
                                             <TextView
                                                 android:id="@+id/verifierStatusSubtitle"
-                                                android:layout_width="wrap_content"
+                                                android:layout_width="0dp"
                                                 android:layout_height="wrap_content"
+                                                android:layout_weight="1"
+                                                android:maxLines="1"
+                                                android:ellipsize="end"
                                                 android:text="Protection disabled"
                                                 android:textColor="?attr/colorOnSurfaceVariant"
                                                 android:textSize="13sp" />
@@ -421,11 +424,13 @@
                                                 android:id="@+id/btnChangePauseDuration"
                                                 android:layout_width="wrap_content"
                                                 android:layout_height="wrap_content"
+                                                android:minWidth="48dp"
+                                                android:minHeight="48dp"
+                                                android:gravity="center_vertical"
                                                 android:layout_marginStart="8dp"
-                                                android:paddingHorizontal="6dp"
-                                                android:paddingVertical="2dp"
+                                                android:paddingHorizontal="8dp"
                                                 android:text="@string/verifier_change_duration"
-                                                android:textColor="@color/risk_warn"
+                                                android:textColor="@color/risk_warn_on_container"
                                                 android:textSize="13sp"
                                                 android:fontFamily="sans-serif-bold"
                                                 android:clickable="true"
