@@ -3,19 +3,31 @@ package com.chate.thesis.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PathMeasure
 import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.content.ContextCompat
 import com.chate.thesis.HeaderEffect
 import com.chate.thesis.R
+import com.google.android.material.color.MaterialColors
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
+/**
+ * Ambient header surface inspired by JingMatrix/Vector's ambient renderers
+ * (CircuitRenderer, MazeRenderer, MatrixRenderer) plus Snow.
+ */
 class HeaderSurfaceView
     @JvmOverloads
     constructor(
@@ -25,15 +37,28 @@ class HeaderSurfaceView
     ) : View(context, attrs, defStyleAttr) {
         private var currentEffect: HeaderEffect = HeaderEffect.NOTHING
         private var isPaused: Boolean = false
+        private var lastFrameMs: Long = 0L
 
-        // Color & Paint
-        private var accentColor: Int = ContextCompat.getColor(context, R.color.md_theme_primary)
+        // Theme tint (onPrimaryContainer over the primaryContainer hero banner)
+        private var accentColor: Int =
+            MaterialColors.getColor(
+                this,
+                com.google.android.material.R.attr.colorOnPrimaryContainer,
+                ContextCompat.getColor(context, R.color.md_theme_onPrimaryContainer),
+            )
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val textPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.MONOSPACE
+                textAlign = Paint.Align.LEFT
+            }
         private val clipPath = Path()
         private val clipRect = RectF()
 
+        // =========================================================================
         // 1. Snow effect state
+        // =========================================================================
         private data class Snowflake(
             var x: Float,
             var y: Float,
@@ -45,86 +70,131 @@ class HeaderSurfaceView
 
         private val snowflakes = mutableListOf<Snowflake>()
 
-        // 2. Pac-Man Maze effect state
-        private data class MazeCorridor(val path: Path)
+        // =========================================================================
+        // 2. Vector-inspired Maze effect state (DFS carved + braided + 1 wanderer)
+        // =========================================================================
+        private val mazeCols = 13
+        private val mazeRows = 5
+        private val mazeBraid = 0.45f
+        private val mazeSpeed = 3.4f // cells per second
+        private val mazeTrailMax = 14
+        private val mazeDirections = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+        private val mazeRandom = Random(0x4D5A)
+        private var mazeRight = Array(mazeCols) { BooleanArray(mazeRows) }
+        private var mazeDown = Array(mazeCols) { BooleanArray(mazeRows) }
+        private val mazeLeftDoors = mutableListOf<Int>()
+        private val mazeRightDoors = mutableListOf<Int>()
+        private var mazeCx = 0
+        private var mazeCy = 0
+        private var mazeDx = 1
+        private var mazeDy = 0
+        private var mazeStep = 0f
+        private var mazeTravelling = false
+        private var mazeRestDelayMs = 0f
+        private val mazeTrail = ArrayDeque<Pair<Int, Int>>()
 
-        private data class MazePellet(val x: Float, val y: Float, val isPower: Boolean, var isEaten: Boolean)
+        // =========================================================================
+        // 3. Vector-inspired Circuit effect state (routed lattice + mitred elbows)
+        // =========================================================================
+        private data class Pt(val x: Float, val y: Float)
 
-        private data class PacManState(
-            var x: Float,
-            var y: Float,
-            var speed: Float,
-            var direction: Float,
-            var mouthProgress: Float,
-            var mouthOpening: Boolean,
-        )
+        private class CircuitPad(val center: Pt, val distance: Float)
 
-        private data class GhostState(
-            var x: Float,
-            var y: Float,
-            var color: Int,
-            var speed: Float,
-            var direction: Float,
-        )
+        private class CircuitTrace(val points: List<Pt>) {
+            val lengths: List<Float> = points.zipWithNext { a, b -> hypot(b.x - a.x, b.y - a.y) }
+            val total: Float = lengths.sum().coerceAtLeast(1f)
+            val pads: List<CircuitPad> =
+                buildList {
+                    var travelled = 0f
+                    for (i in lengths.indices) {
+                        val a = points[i]
+                        val b = points[i + 1]
+                        if (abs(b.x - a.x) > 0.5f && abs(b.y - a.y) > 0.5f) {
+                            add(
+                                CircuitPad(
+                                    Pt((a.x + b.x) / 2f, (a.y + b.y) / 2f),
+                                    travelled + lengths[i] / 2f,
+                                ),
+                            )
+                        }
+                        travelled += lengths[i]
+                    }
+                }
 
-        private val mazeCorridors = mutableListOf<MazeCorridor>()
-        private val mazePellets = mutableListOf<MazePellet>()
-        private var pacMan = PacManState(0f, 0f, 2.5f, 1f, 0f, true)
-        private var ghost = GhostState(0f, 0f, Color.parseColor("#FF5555"), 2.2f, 1f)
-        private val pacRect = RectF()
-        private val ghostPath = Path()
-        private var mazeAnimTicks = 0
-
-        // 3. Authentic PCB Circuit effect state
-        private data class PcbTrace(
-            val path: Path,
-            val pathMeasure: PathMeasure,
-            val length: Float,
-            var pulseProgress: Float,
-            val pulseSpeed: Float,
-        )
-
-        private data class PcbVia(
-            val x: Float,
-            val y: Float,
-            val outerRadius: Float,
-            val innerRadius: Float,
-        )
-
-        private data class PcbChip(
-            val rect: RectF,
-            val label: String,
-            val pinsLeft: Int,
-            val pinsRight: Int,
-        )
-
-        private val pcbTraces = mutableListOf<PcbTrace>()
-        private val pcbVias = mutableListOf<PcbVia>()
-        private val pcbChips = mutableListOf<PcbChip>()
-        private val pulsePos = FloatArray(2)
-        private val pulseTan = FloatArray(2)
-
-        // 4. Code Rain effect state
-        private data class RainColumn(
-            val x: Float,
-            var y: Float,
-            var speed: Float,
-            var chars: CharArray,
-            var length: Int,
-        )
-
-        private val rainColumns = mutableListOf<RainColumn>()
-        private val glyphPool = "01011010ABCDEF<>/*{}#!=~+;:".toCharArray()
-
-        init {
-            paint.style = Paint.Style.STROKE
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.isFakeBoldText = true
+            fun pointAt(distance: Float): Pt {
+                var remaining = distance.coerceIn(0f, total)
+                for (i in lengths.indices) {
+                    if (remaining <= lengths[i]) {
+                        val t = if (lengths[i] == 0f) 0f else remaining / lengths[i]
+                        val a = points[i]
+                        val b = points[i + 1]
+                        return Pt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+                    }
+                    remaining -= lengths[i]
+                }
+                return points.last()
+            }
         }
+
+        private class CircuitPulse(val trace: CircuitTrace, var distance: Float, val phase: Float) {
+            val litPads = mutableMapOf<Int, Float>()
+        }
+
+        private val circuitBaseLanes = 10
+        private val circuitBaseColumns = 12
+        private val circuitJogChance = 0.42f
+        private val circuitHomeDrift = 2
+        private val circuitHomePull = 0.75f
+        private val circuitEdgeStartChance = 0.6f
+        private val circuitTerminateChance = 0.3f
+        private val circuitSidestepReach = 3
+        private val circuitPulseSpeed = 0.3f
+        private val circuitTailLength = 0.11f
+        private val circuitTailSteps = 20
+        private val circuitTailWidth = 5.2f
+        private val circuitTailSwell = 0.12f
+        private val circuitPulseIntervalMs = 5_000f
+        private val circuitRouteIntervalMs = 60_000f
+
+        private var circuitTraces: List<CircuitTrace> = emptyList()
+        private val circuitPulses = mutableListOf<CircuitPulse>()
+        private val circuitRandom = Random(0xC1AC17)
+        private var circuitReveal = 1f
+        private var circuitWag = 0f
+        private var circuitLayoutSeed = 1
+        private var circuitNextPulseMs = 1_200f
+        private var circuitNextRouteMs = circuitRouteIntervalMs
+        private val circuitTailPath = Path()
+        private val circuitTailEdge = FloatArray((circuitTailSteps + 1) * 2)
+
+        // =========================================================================
+        // 4. Vector-inspired Code Rain effect state (dense katakana + golden-ratio lanes)
+        // =========================================================================
+        private class MatrixColumn(
+            val lane: Float,
+            var head: Float,
+            val weight: Float,
+            val length: Int,
+            val glyphs: CharArray,
+        )
+
+        private val matrixColumnsCount = 80
+        private val matrixGlyphAdvance = 0.6f
+        private val matrixGlyphHeight = 0.82f
+        private val matrixRandom = Random(0x4D41)
+        private val matrixColumns = mutableListOf<MatrixColumn>()
+        private var matrixLanesTaken = 0
+        private val matrixAlphabet: CharArray =
+            buildList {
+                for (c in 'ｱ'..'ﾝ') add(c)
+                for (c in '0'..'9') add(c)
+                addAll("AUTHENTIKEY".toList())
+            }.toCharArray()
 
         fun setEffect(effect: HeaderEffect) {
             if (currentEffect != effect) {
                 currentEffect = effect
+                lastFrameMs = 0L
                 reinitializeCurrentEffect()
                 invalidate()
             }
@@ -144,6 +214,7 @@ class HeaderSurfaceView
         fun resumeAnimation() {
             if (isPaused) {
                 isPaused = false
+                lastFrameMs = 0L
                 if (currentEffect != HeaderEffect.NOTHING && isShown) {
                     postInvalidateOnAnimation()
                 }
@@ -174,28 +245,40 @@ class HeaderSurfaceView
         private fun reinitializeCurrentEffect() {
             val w = width.toFloat()
             val h = height.toFloat()
-            if (w <= 0 || h <= 0) return
+            if (w <= 0f || h <= 0f) return
 
             when (currentEffect) {
                 HeaderEffect.NOTHING -> {
                     snowflakes.clear()
-                    mazeCorridors.clear()
-                    mazePellets.clear()
-                    pcbTraces.clear()
-                    pcbVias.clear()
-                    pcbChips.clear()
-                    rainColumns.clear()
+                    mazeTrail.clear()
+                    circuitTraces = emptyList()
+                    circuitPulses.clear()
+                    matrixColumns.clear()
                 }
                 HeaderEffect.SNOW -> initSnow(w, h)
-                HeaderEffect.MAZE -> initMaze(w, h)
-                HeaderEffect.CIRCUIT -> initCircuit(w, h)
-                HeaderEffect.CODE_RAIN -> initCodeRain(w, h)
+                HeaderEffect.MAZE -> buildMaze()
+                HeaderEffect.CIRCUIT -> {
+                    circuitPulses.clear()
+                    routeCircuit(w, h)
+                    circuitReveal = 0f
+                    circuitNextPulseMs = 900f
+                    circuitNextRouteMs = circuitRouteIntervalMs
+                }
+                HeaderEffect.CODE_RAIN -> initMatrix(w, h)
             }
         }
 
-        // ---------------------------------------------------------
-        // Init Effects
-        // ---------------------------------------------------------
+        private fun withAlpha(
+            color: Int,
+            alphaFraction: Float,
+        ): Int {
+            val a = (alphaFraction.coerceIn(0f, 1f) * 255f).roundToInt()
+            return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+        }
+
+        // =========================================================================
+        // 1. Snow Init & Draw
+        // =========================================================================
         private fun initSnow(
             w: Float,
             h: Float,
@@ -213,259 +296,6 @@ class HeaderSurfaceView
                         alpha = Random.nextInt(60, 160),
                     ),
                 )
-            }
-        }
-
-        private fun initMaze(
-            w: Float,
-            h: Float,
-        ) {
-            mazeCorridors.clear()
-            mazePellets.clear()
-            val density = resources.displayMetrics.density
-
-            // Setup arcade corridors
-            val wallPath = Path()
-            val midY = h * 0.52f
-            val topY = h * 0.22f
-            val botY = h * 0.82f
-            val cornerRadius = 6f * density
-
-            // Top horizontal corridor wall with gap
-            wallPath.moveTo(0f, topY)
-            wallPath.lineTo(w * 0.38f, topY)
-            wallPath.moveTo(w * 0.62f, topY)
-            wallPath.lineTo(w, topY)
-
-            // Bottom horizontal corridor wall with gap
-            wallPath.moveTo(0f, botY)
-            wallPath.lineTo(w * 0.38f, botY)
-            wallPath.moveTo(w * 0.62f, botY)
-            wallPath.lineTo(w, botY)
-
-            // Mid maze obstacle blocks (classic retro rounded rectangles)
-            val block1 = RectF(w * 0.12f, h * 0.32f, w * 0.28f, h * 0.44f)
-            val block2 = RectF(w * 0.72f, h * 0.32f, w * 0.88f, h * 0.44f)
-            val block3 = RectF(w * 0.12f, h * 0.60f, w * 0.28f, h * 0.72f)
-            val block4 = RectF(w * 0.72f, h * 0.60f, w * 0.88f, h * 0.72f)
-            val centerT = RectF(w * 0.42f, h * 0.34f, w * 0.58f, h * 0.42f)
-
-            wallPath.addRoundRect(block1, cornerRadius, cornerRadius, Path.Direction.CW)
-            wallPath.addRoundRect(block2, cornerRadius, cornerRadius, Path.Direction.CW)
-            wallPath.addRoundRect(block3, cornerRadius, cornerRadius, Path.Direction.CW)
-            wallPath.addRoundRect(block4, cornerRadius, cornerRadius, Path.Direction.CW)
-            wallPath.addRoundRect(centerT, cornerRadius, cornerRadius, Path.Direction.CW)
-
-            mazeCorridors.add(MazeCorridor(wallPath))
-
-            // Populate pellets across the main mid corridor and vertical crossways
-            val pelletSpacing = 18f * density
-            var px = pelletSpacing * 0.8f
-            while (px < w) {
-                val isPower = (px < pelletSpacing * 2f) || (px > w - pelletSpacing * 2f)
-                mazePellets.add(MazePellet(px, midY, isPower, false))
-                px += pelletSpacing
-            }
-
-            // Additional pellets in upper and lower alleys
-            var ux = pelletSpacing * 1.5f
-            while (ux < w) {
-                mazePellets.add(MazePellet(ux, topY - 10f * density, false, false))
-                mazePellets.add(MazePellet(ux, botY + 10f * density, false, false))
-                ux += pelletSpacing * 2.5f
-            }
-
-            // Initialize Pac-Man & Ghost
-            pacMan =
-                PacManState(
-                    x = -15f * density,
-                    y = midY,
-                    speed = 2.4f * density,
-                    direction = 1f,
-                    mouthProgress = 0f,
-                    mouthOpening = true,
-                )
-
-            ghost =
-                GhostState(
-                    x = -65f * density,
-                    y = midY,
-                    color = Color.parseColor("#FF5252"),
-                    speed = 2.1f * density,
-                    direction = 1f,
-                )
-        }
-
-        private fun initCircuit(
-            w: Float,
-            h: Float,
-        ) {
-            pcbTraces.clear()
-            pcbVias.clear()
-            pcbChips.clear()
-            val density = resources.displayMetrics.density
-
-            // 1. SMD IC Chips
-            val chip1Rect = RectF(w * 0.14f, h * 0.28f, w * 0.32f, h * 0.62f)
-            val chip2Rect = RectF(w * 0.66f, h * 0.36f, w * 0.84f, h * 0.70f)
-            pcbChips.add(PcbChip(chip1Rect, "SEC-MCU", 4, 4))
-            pcbChips.add(PcbChip(chip2Rect, "BUS-IC", 3, 3))
-
-            // 2. PCB Bus Traces with authentic 45° chamfers
-            fun createChamferedTrace(
-                x1: Float,
-                y1: Float,
-                x2: Float,
-                y2: Float,
-                initialHorizontal: Float,
-                speed: Float,
-            ) {
-                val path = Path()
-                path.moveTo(x1, y1)
-                val dy = y2 - y1
-                val chamferDx = abs(dy)
-                val bx1 = x1 + initialHorizontal
-                path.lineTo(bx1, y1)
-                val bx2 = bx1 + (if (x2 > x1) chamferDx else -chamferDx)
-                path.lineTo(bx2, y2)
-                path.lineTo(x2, y2)
-
-                val pm = PathMeasure(path, false)
-                val length = pm.length
-                if (length > 0f) {
-                    pcbTraces.add(PcbTrace(path, pm, length, Random.nextFloat(), speed))
-                }
-            }
-
-            // Chip 1 pin breakout traces
-            val c1Top = chip1Rect.top
-            val c1Step = chip1Rect.height() / 5f
-            for (i in 1..4) {
-                val py = c1Top + i * c1Step
-                // Right breakout traces toward Chip 2 and vias
-                val targetY = h * 0.18f + i * 22f * density
-                createChamferedTrace(
-                    chip1Rect.right,
-                    py,
-                    w * 0.62f,
-                    targetY,
-                    16f * density + i * 4f * density,
-                    0.007f + (i * 0.0015f),
-                )
-                // Left breakout traces to edge vias
-                createChamferedTrace(
-                    chip1Rect.left,
-                    py,
-                    18f * density,
-                    py + (if (i % 2 == 0) 18f * density else -18f * density),
-                    -(14f * density + i * 3f * density),
-                    0.008f + (i * 0.0012f),
-                )
-            }
-
-            // Chip 2 breakout traces
-            val c2Top = chip2Rect.top
-            val c2Step = chip2Rect.height() / 4f
-            for (i in 1..3) {
-                val py = c2Top + i * c2Step
-                createChamferedTrace(
-                    chip2Rect.right,
-                    py,
-                    w - 18f * density,
-                    py + (if (i % 2 == 0) -20f * density else 20f * density),
-                    15f * density + i * 5f * density,
-                    0.0075f + (i * 0.001f),
-                )
-            }
-
-            // Top & bottom horizontal power/data buses
-            val busY1 = h * 0.12f
-            val busY2 = h * 0.88f
-            val busPath1 =
-                Path().apply {
-                    moveTo(0f, busY1)
-                    lineTo(w * 0.45f, busY1)
-                    lineTo(w * 0.45f + 16f * density, busY1 + 16f * density)
-                    lineTo(w, busY1 + 16f * density)
-                }
-            val pm1 = PathMeasure(busPath1, false)
-            pcbTraces.add(PcbTrace(busPath1, pm1, pm1.length, 0.2f, 0.008f))
-
-            val busPath2 =
-                Path().apply {
-                    moveTo(w, busY2)
-                    lineTo(w * 0.55f, busY2)
-                    lineTo(w * 0.55f - 14f * density, busY2 - 14f * density)
-                    lineTo(0f, busY2 - 14f * density)
-                }
-            val pm2 = PathMeasure(busPath2, false)
-            pcbTraces.add(PcbTrace(busPath2, pm2, pm2.length, 0.65f, 0.009f))
-
-            // 3. Circular Solder Vias (terminal pads)
-            val viaOuter = 3.6f * density
-            val viaInner = 1.6f * density
-            val viaCoords =
-                floatArrayOf(
-                    18f * density, h * 0.22f,
-                    18f * density, h * 0.78f,
-                    w * 0.48f, h * 0.16f,
-                    w * 0.52f, h * 0.84f,
-                    w * 0.62f, h * 0.25f,
-                    w * 0.62f, h * 0.72f,
-                    w - 18f * density, h * 0.28f,
-                    w - 18f * density, h * 0.68f,
-                )
-            for (i in viaCoords.indices step 2) {
-                pcbVias.add(PcbVia(viaCoords[i], viaCoords[i + 1], viaOuter, viaInner))
-            }
-        }
-
-        private fun initCodeRain(
-            w: Float,
-            h: Float,
-        ) {
-            rainColumns.clear()
-            val charSize = 13f * resources.displayMetrics.density
-            textPaint.textSize = charSize
-            val numCols = (w / (charSize * 1.3f)).toInt().coerceIn(12, 45)
-            for (i in 0 until numCols) {
-                val length = Random.nextInt(6, 16)
-                val chars = CharArray(length) { glyphPool[Random.nextInt(glyphPool.size)] }
-                rainColumns.add(
-                    RainColumn(
-                        x = i * charSize * 1.3f + 8f,
-                        y = Random.nextFloat() * h,
-                        speed = Random.nextFloat() * 2.2f + 1.2f,
-                        chars = chars,
-                        length = length,
-                    ),
-                )
-            }
-        }
-
-        // ---------------------------------------------------------
-        // Draw & Animate
-        // ---------------------------------------------------------
-        override fun onDraw(canvas: Canvas) {
-            if (currentEffect == HeaderEffect.NOTHING) {
-                return
-            }
-
-            canvas.save()
-            canvas.clipPath(clipPath)
-
-            when (currentEffect) {
-                HeaderEffect.SNOW -> drawSnow(canvas)
-                HeaderEffect.MAZE -> drawMaze(canvas)
-                HeaderEffect.CIRCUIT -> drawCircuit(canvas)
-                HeaderEffect.CODE_RAIN -> drawCodeRain(canvas)
-                HeaderEffect.NOTHING -> {}
-            }
-
-            canvas.restore()
-
-            if (!isPaused && isShown) {
-                postInvalidateOnAnimation()
             }
         }
 
@@ -488,249 +318,644 @@ class HeaderSurfaceView
             }
         }
 
-        private fun drawMaze(canvas: Canvas) {
+        // =========================================================================
+        // 2. Vector-inspired Maze Init, Update & Draw
+        // =========================================================================
+        private fun buildMaze() {
+            mazeRight = Array(mazeCols) { BooleanArray(mazeRows) }
+            mazeDown = Array(mazeCols) { BooleanArray(mazeRows) }
+
+            for (x in 0 until mazeCols) {
+                for (y in 0 until mazeRows) {
+                    mazeRight[x][y] = x < mazeCols - 1
+                    mazeDown[x][y] = y < mazeRows - 1
+                }
+            }
+
+            val visited = Array(mazeCols) { BooleanArray(mazeRows) }
+            val stack = ArrayDeque<Pair<Int, Int>>()
+            var sx = mazeRandom.nextInt(mazeCols)
+            var sy = mazeRandom.nextInt(mazeRows)
+            visited[sx][sy] = true
+            stack.addLast(sx to sy)
+
+            while (stack.isNotEmpty()) {
+                val (x, y) = stack.last()
+                val unvisited =
+                    mazeDirections.filter { (ddx, ddy) ->
+                        val nx = x + ddx
+                        val ny = y + ddy
+                        nx in 0 until mazeCols && ny in 0 until mazeRows && !visited[nx][ny]
+                    }
+                if (unvisited.isEmpty()) {
+                    stack.removeLast()
+                    continue
+                }
+                val (ddx, ddy) = unvisited.random(mazeRandom)
+                carveMazeWall(x, y, ddx, ddy)
+                sx = x + ddx
+                sy = y + ddy
+                visited[sx][sy] = true
+                stack.addLast(sx to sy)
+            }
+
+            // Braid ~45% of dead ends into loops/junctions
+            for (x in 0 until mazeCols) {
+                for (y in 0 until mazeRows) {
+                    val exits = mazeDirections.count { (ddx, ddy) -> isMazeOpen(x, y, ddx, ddy) }
+                    if (exits <= 1 && mazeRandom.nextFloat() < mazeBraid) {
+                        val closed =
+                            mazeDirections.filter { (ddx, ddy) ->
+                                val nx = x + ddx
+                                val ny = y + ddy
+                                nx in 0 until mazeCols && ny in 0 until mazeRows && !isMazeOpen(x, y, ddx, ddy)
+                            }
+                        closed.randomOrNull(mazeRandom)?.let { (ddx, ddy) -> carveMazeWall(x, y, ddx, ddy) }
+                    }
+                }
+            }
+
+            mazeLeftDoors.clear()
+            mazeRightDoors.clear()
+            val candidates = (0 until mazeRows).toMutableList()
+            candidates.shuffle(mazeRandom)
+            val doorCount = 2 + mazeRandom.nextInt(2)
+            mazeLeftDoors += candidates.take(doorCount)
+            candidates.shuffle(mazeRandom)
+            mazeRightDoors += candidates.take(doorCount)
+
+            mazeTrail.clear()
+            mazeTravelling = false
+            mazeRestDelayMs = 0f
+        }
+
+        private fun carveMazeWall(
+            x: Int,
+            y: Int,
+            ddx: Int,
+            ddy: Int,
+        ) {
+            when {
+                ddx == 1 -> mazeRight[x][y] = false
+                ddx == -1 -> mazeRight[x - 1][y] = false
+                ddy == 1 -> mazeDown[x][y] = false
+                ddy == -1 -> mazeDown[x][y - 1] = false
+            }
+        }
+
+        private fun isMazeOpen(
+            x: Int,
+            y: Int,
+            ddx: Int,
+            ddy: Int,
+        ): Boolean =
+            when {
+                ddx == 1 -> x < mazeCols - 1 && !mazeRight[x][y]
+                ddx == -1 -> x > 0 && !mazeRight[x - 1][y]
+                ddy == 1 -> y < mazeRows - 1 && !mazeDown[x][y]
+                else -> y > 0 && !mazeDown[x][y - 1]
+            }
+
+        private fun enterMazeWanderer() {
+            val fromLeft = mazeRandom.nextBoolean() || mazeRightDoors.isEmpty()
+            if (fromLeft && mazeLeftDoors.isNotEmpty()) {
+                mazeCx = 0
+                mazeCy = mazeLeftDoors.random(mazeRandom)
+                mazeDx = 1
+            } else if (mazeRightDoors.isNotEmpty()) {
+                mazeCx = mazeCols - 1
+                mazeCy = mazeRightDoors.random(mazeRandom)
+                mazeDx = -1
+            } else {
+                mazeRestDelayMs = 1_000f
+                return
+            }
+            mazeDy = 0
+            mazeStep = 0f
+            mazeTravelling = true
+            mazeTrail.clear()
+            mazeTrail.addLast(mazeCx to mazeCy)
+        }
+
+        private fun turnMazeWanderer() {
+            val options =
+                mazeDirections.filter { (ndx, ndy) ->
+                    !(ndx == -mazeDx && ndy == -mazeDy) && isMazeOpen(mazeCx, mazeCy, ndx, ndy)
+                }
+            val pick =
+                when {
+                    options.isNotEmpty() -> options.random(mazeRandom)
+                    isMazeOpen(mazeCx, mazeCy, -mazeDx, -mazeDy) -> -mazeDx to -mazeDy
+                    else -> null
+                }
+            if (pick == null) {
+                mazeTravelling = false
+                mazeRestDelayMs = 900f
+                return
+            }
+            mazeDx = pick.first
+            mazeDy = pick.second
+        }
+
+        private fun updateAndDrawMaze(
+            canvas: Canvas,
+            dtMs: Float,
+        ) {
             val w = width.toFloat()
-            val density = resources.displayMetrics.density
-            mazeAnimTicks++
-
-            // 1. Draw Arcade Corridors
-            paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeJoin = Paint.Join.ROUND
-            paint.strokeWidth = 2.4f * density
-            paint.color = accentColor
-            paint.alpha = 75
-            for (corridor in mazeCorridors) {
-                canvas.drawPath(corridor.path, paint)
-            }
-
-            // 2. Draw Pellets
-            paint.style = Paint.Style.FILL
-            for (pellet in mazePellets) {
-                if (pellet.isEaten) continue
-                if (pellet.isPower) {
-                    // Pulsing power pellet
-                    val pulseRadius = 3.6f * density + sin(mazeAnimTicks * 0.16f) * 1.2f * density
-                    paint.color = Color.parseColor("#FFF59D")
-                    paint.alpha = 240
-                    canvas.drawCircle(pellet.x, pellet.y, pulseRadius, paint)
-                } else {
-                    paint.color = Color.parseColor("#FFE082")
-                    paint.alpha = 175
-                    canvas.drawCircle(pellet.x, pellet.y, 1.8f * density, paint)
-                }
-            }
-
-            // 3. Update & Draw Pac-Man
-            pacMan.x += pacMan.speed * pacMan.direction
-            val wrapMargin = 28f * density
-            if (pacMan.x > w + wrapMargin) {
-                pacMan.x = -wrapMargin
-                // Respawn all pellets when wrapping screen tunnel
-                for (p in mazePellets) {
-                    p.isEaten = false
-                }
-            }
-
-            // Eat pellets near mouth
-            val eatRadius = 13f * density
-            for (pellet in mazePellets) {
-                if (!pellet.isEaten && abs(pellet.x - pacMan.x) < eatRadius && abs(pellet.y - pacMan.y) < eatRadius) {
-                    pellet.isEaten = true
-                }
-            }
-
-            // Animated mouth chomping
-            pacMan.mouthProgress += 0.24f
-            val mouthAngle = abs(sin(pacMan.mouthProgress)) * 42f
-            val pacRadius = 9f * density
-            pacRect.set(pacMan.x - pacRadius, pacMan.y - pacRadius, pacMan.x + pacRadius, pacMan.y + pacRadius)
-
-            paint.style = Paint.Style.FILL
-            paint.color = Color.parseColor("#FFD600")
-            paint.alpha = 240
-            val startAngle = if (pacMan.direction >= 0f) mouthAngle else 180f + mouthAngle
-            val sweepAngle = 360f - (mouthAngle * 2f)
-            canvas.drawArc(pacRect, startAngle, sweepAngle, true, paint)
-
-            // Pac-Man eye
-            paint.color = Color.parseColor("#212121")
-            paint.alpha = 240
-            val eyeX = pacMan.x + (if (pacMan.direction >= 0f) 1.5f * density else -1.5f * density)
-            val eyeY = pacMan.y - 4.5f * density
-            canvas.drawCircle(eyeX, eyeY, 1.2f * density, paint)
-
-            // 4. Update & Draw Ghost (Blinky trailing Pac-Man)
-            ghost.x += ghost.speed * ghost.direction
-            if (ghost.x > w + wrapMargin) {
-                ghost.x = -wrapMargin - 35f * density
-            }
-
-            val ghostW = 16f * density
-            val ghostH = 17f * density
-            val gx = ghost.x - ghostW / 2f
-            val gy = ghost.y - ghostH / 2f
-
-            ghostPath.reset()
-            // Top dome head
-            ghostPath.moveTo(gx, gy + ghostW / 2f)
-            val headRect = RectF(gx, gy, gx + ghostW, gy + ghostW)
-            ghostPath.arcTo(headRect, 180f, 180f, false)
-            // Right side down
-            ghostPath.lineTo(gx + ghostW, gy + ghostH)
-            // Wavy skirt at bottom
-            val waveW = ghostW / 3f
-            ghostPath.lineTo(gx + ghostW - (waveW * 0.5f), gy + ghostH - (3f * density))
-            ghostPath.lineTo(gx + ghostW - waveW, gy + ghostH)
-            ghostPath.lineTo(gx + (waveW * 1.5f), gy + ghostH - (3f * density))
-            ghostPath.lineTo(gx + waveW, gy + ghostH)
-            ghostPath.lineTo(gx + (waveW * 0.5f), gy + ghostH - (3f * density))
-            ghostPath.lineTo(gx, gy + ghostH)
-            ghostPath.close()
-
-            paint.style = Paint.Style.FILL
-            paint.color = ghost.color
-            paint.alpha = 230
-            canvas.drawPath(ghostPath, paint)
-
-            // Ghost eyes (white sclera)
-            paint.color = Color.WHITE
-            paint.alpha = 255
-            val leftEyeX = gx + 4.5f * density
-            val rightEyeX = gx + 11.5f * density
-            val eyesY = gy + 6f * density
-            canvas.drawCircle(leftEyeX, eyesY, 2.3f * density, paint)
-            canvas.drawCircle(rightEyeX, eyesY, 2.3f * density, paint)
-
-            // Ghost pupils (blue, glancing toward Pac-Man)
-            paint.color = Color.parseColor("#1565C0")
-            val lookOffset = 1.0f * density
-            canvas.drawCircle(leftEyeX + lookOffset, eyesY, 1.2f * density, paint)
-            canvas.drawCircle(rightEyeX + lookOffset, eyesY, 1.2f * density, paint)
-        }
-
-        private fun drawCircuit(canvas: Canvas) {
-            val density = resources.displayMetrics.density
-
-            // 1. PCB Traces
-            paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeJoin = Paint.Join.ROUND
-            paint.strokeWidth = 1.6f * density
-            paint.color = accentColor
-            paint.alpha = 70
-            for (trace in pcbTraces) {
-                canvas.drawPath(trace.path, paint)
-            }
-
-            // 2. SMD IC Chips
-            for (chip in pcbChips) {
-                // Chip body
-                paint.style = Paint.Style.FILL
-                paint.color = Color.parseColor("#0F1418")
-                paint.alpha = 190
-                canvas.drawRoundRect(chip.rect, 4f * density, 4f * density, paint)
-
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 1.2f * density
-                paint.color = accentColor
-                paint.alpha = 110
-                canvas.drawRoundRect(chip.rect, 4f * density, 4f * density, paint)
-
-                // Pin indicator / notch dot
-                paint.style = Paint.Style.FILL
-                paint.color = accentColor
-                paint.alpha = 160
-                canvas.drawCircle(chip.rect.left + 5f * density, chip.rect.top + 5f * density, 1.4f * density, paint)
-
-                // Chip label
-                textPaint.textSize = 7.5f * density
-                textPaint.color = accentColor
-                textPaint.alpha = 140
-                canvas.drawText(chip.label, chip.rect.centerX(), chip.rect.centerY() + 2.5f * density, textPaint)
-
-                // Side pins connecting to traces
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 1.5f * density
-                paint.color = Color.parseColor("#CFD8DC")
-                paint.alpha = 140
-                val cStep = chip.rect.height() / (chip.pinsLeft + 1)
-                for (i in 1..chip.pinsLeft) {
-                    val py = chip.rect.top + i * cStep
-                    canvas.drawLine(chip.rect.left - 3.5f * density, py, chip.rect.left, py, paint)
-                    canvas.drawLine(chip.rect.right, py, chip.rect.right + 3.5f * density, py, paint)
-                }
-            }
-
-            // 3. Circular Solder Vias
-            for (via in pcbVias) {
-                // Outer copper pad
-                paint.style = Paint.Style.FILL
-                paint.color = accentColor
-                paint.alpha = 150
-                canvas.drawCircle(via.x, via.y, via.outerRadius, paint)
-
-                // Inner dark drill hole through the PCB
-                paint.color = Color.parseColor("#090D0F")
-                paint.alpha = 240
-                canvas.drawCircle(via.x, via.y, via.innerRadius, paint)
-            }
-
-            // 4. Animated Data Packets / Electric Current Pulses
-            paint.style = Paint.Style.FILL
-            for (trace in pcbTraces) {
-                trace.pulseProgress += trace.pulseSpeed
-                if (trace.pulseProgress > 1f) trace.pulseProgress = 0f
-
-                trace.pathMeasure.getPosTan(trace.pulseProgress * trace.length, pulsePos, pulseTan)
-
-                // Soft glow halo
-                paint.color = accentColor
-                paint.alpha = 100
-                canvas.drawCircle(pulsePos[0], pulsePos[1], 4.2f * density, paint)
-
-                // Bright core spark
-                paint.color = Color.WHITE
-                paint.alpha = 245
-                canvas.drawCircle(pulsePos[0], pulsePos[1], 2.2f * density, paint)
-            }
-        }
-
-        private fun drawCodeRain(canvas: Canvas) {
             val h = height.toFloat()
-            val charStep = 15f * resources.displayMetrics.density
+            if (w <= 0f || h <= 0f) return
+            if (mazeLeftDoors.isEmpty() && mazeRightDoors.isEmpty()) buildMaze()
 
-            for (col in rainColumns) {
-                col.y += col.speed
-                if (col.y - col.length * charStep > h) {
-                    col.y = -charStep
-                    col.speed = Random.nextFloat() * 2.2f + 1.2f
+            if (!mazeTravelling) {
+                mazeRestDelayMs -= dtMs
+                if (mazeRestDelayMs <= 0f) enterMazeWanderer()
+            } else {
+                mazeStep += mazeSpeed * dtMs / 1000f
+                while (mazeStep >= 1f) {
+                    mazeStep -= 1f
+                    val nx = mazeCx + mazeDx
+                    val ny = mazeCy + mazeDy
+
+                    if (nx < 0 || nx >= mazeCols) {
+                        mazeTravelling = false
+                        mazeRestDelayMs = 700f + mazeRandom.nextFloat() * 900f
+                        break
+                    }
+
+                    mazeCx = nx
+                    mazeCy = ny
+                    mazeTrail.addLast(mazeCx to mazeCy)
+                    while (mazeTrail.size > mazeTrailMax) mazeTrail.removeFirst()
+
+                    val leaving =
+                        (mazeCx == 0 && mazeDx == -1 && mazeCy in mazeLeftDoors) ||
+                            (mazeCx == mazeCols - 1 && mazeDx == 1 && mazeCy in mazeRightDoors)
+                    if (!leaving) turnMazeWanderer()
+                }
+            }
+
+            val cellW = w / mazeCols
+            val cellH = h / mazeRows
+            val strokePx = 1.6f * resources.displayMetrics.density
+
+            // Walls (faint setting)
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.SQUARE
+            paint.strokeWidth = strokePx
+            paint.color = withAlpha(accentColor, 0.16f)
+
+            for (x in 0 until mazeCols) {
+                for (y in 0 until mazeRows) {
+                    if (mazeRight[x][y]) {
+                        canvas.drawLine((x + 1) * cellW, y * cellH, (x + 1) * cellW, (y + 1) * cellH, paint)
+                    }
+                    if (mazeDown[x][y]) {
+                        canvas.drawLine(x * cellW, (y + 1) * cellH, (x + 1) * cellW, (y + 1) * cellH, paint)
+                    }
+                }
+            }
+
+            // Outer frame minus doors
+            for (y in 0 until mazeRows) {
+                if (y !in mazeLeftDoors) {
+                    canvas.drawLine(0f, y * cellH, 0f, (y + 1) * cellH, paint)
+                }
+                if (y !in mazeRightDoors) {
+                    canvas.drawLine(w, y * cellH, w, (y + 1) * cellH, paint)
+                }
+            }
+            canvas.drawLine(0f, 0f, w, 0f, paint)
+            canvas.drawLine(0f, h, w, h, paint)
+
+            if (!mazeTravelling) return
+
+            // Fading quadratic trail behind the wanderer
+            paint.style = Paint.Style.FILL
+            val dotBase = min(cellW, cellH)
+            mazeTrail.forEachIndexed { index, (tx, ty) ->
+                val age = (index + 1f) / mazeTrail.size
+                paint.color = withAlpha(accentColor, 0.10f * age * age)
+                canvas.drawCircle((tx + 0.5f) * cellW, (ty + 0.5f) * cellH, dotBase * 0.16f, paint)
+            }
+
+            // Wanderer head
+            val headX = (mazeCx + 0.5f + mazeDx * mazeStep) * cellW
+            val headY = (mazeCy + 0.5f + mazeDy * mazeStep) * cellH
+            paint.color = withAlpha(accentColor, 0.42f)
+            canvas.drawCircle(headX, headY, dotBase * 0.17f, paint)
+        }
+
+        // =========================================================================
+        // 3. Vector-inspired Circuit Routing, Update & Draw
+        // =========================================================================
+        private fun routeCircuit(
+            w: Float,
+            h: Float,
+        ) {
+            val random = Random(0xB0A2D + circuitLayoutSeed * 7919)
+            val lanes = circuitBaseLanes
+            val columns = circuitBaseColumns
+
+            val top = h * 0.12f
+            val laneGap = (h * 0.76f) / (lanes - 1)
+            val columnWidth = w / columns
+            val cut = min(laneGap * 0.45f, columnWidth * 0.32f)
+
+            val takenRuns = HashSet<Int>()
+            val takenSteps = HashSet<Int>()
+
+            circuitTraces =
+                buildList {
+                    for (start in (0 until lanes).shuffled(random)) {
+                        var lane = start
+                        var column =
+                            if (random.nextFloat() < circuitEdgeStartChance) {
+                                0
+                            } else {
+                                random.nextInt(1, maxOf(2, columns / 2))
+                            }
+                        val end =
+                            if (random.nextFloat() < circuitTerminateChance) {
+                                columns - random.nextInt(1, 3)
+                            } else {
+                                columns
+                            }
+                        if (end - column < 2) continue
+
+                        val corners = mutableListOf(column to lane)
+                        while (column < end) {
+                            if (lane * 64 + column in takenRuns) {
+                                var stepped = false
+                                aside@ for (reach in 1..circuitSidestepReach) {
+                                    for (step in intArrayOf(reach, -reach)) {
+                                        val next = lane + step
+                                        if (next !in 0 until lanes) continue
+                                        if (next * 64 + column in takenRuns) continue
+                                        if (!claimCircuitStep(takenSteps, column, lane, next)) continue
+                                        corners += column to lane
+                                        lane = next
+                                        corners += column to lane
+                                        stepped = true
+                                        break@aside
+                                    }
+                                }
+                                if (!stepped) break
+                            }
+                            takenRuns.add(lane * 64 + column)
+                            column++
+                            if (column >= end) break
+                            if (random.nextFloat() >= circuitJogChance) continue
+
+                            val away = lane - start
+                            val first =
+                                if (abs(away) >= circuitHomeDrift && random.nextFloat() < circuitHomePull) {
+                                    if (away > 0) -1 else 1
+                                } else if (random.nextBoolean()) {
+                                    1
+                                } else {
+                                    -1
+                                }
+                            for (step in intArrayOf(first, -first)) {
+                                val next = lane + step
+                                if (next !in 0 until lanes) continue
+                                if (next * 64 + column in takenRuns) continue
+                                if (!claimCircuitStep(takenSteps, column, lane, next)) continue
+                                corners += column to lane
+                                lane = next
+                                corners += column to lane
+                                break
+                            }
+                        }
+                        corners += column to lane
+
+                        val points = mutableListOf<Pt>()
+                        corners.forEach { (atColumn, atLane) ->
+                            val point = Pt(atColumn * columnWidth, top + atLane * laneGap)
+                            if (points.lastOrNull() != point) points += point
+                        }
+                        if (points.size > 1) add(CircuitTrace(mitreCircuit(points, cut)))
+                    }
+                }
+        }
+
+        private fun claimCircuitStep(
+            taken: HashSet<Int>,
+            column: Int,
+            from: Int,
+            to: Int,
+        ): Boolean {
+            val low = min(from, to)
+            val high = maxOf(from, to)
+            for (lane in low until high) if (column * 64 + lane in taken) return false
+            for (lane in low until high) taken.add(column * 64 + lane)
+            return true
+        }
+
+        private fun mitreCircuit(
+            points: List<Pt>,
+            cut: Float,
+        ): List<Pt> {
+            if (points.size < 3) return points
+            val out = mutableListOf(points.first())
+            for (i in 1 until points.size - 1) {
+                val before = points[i - 1]
+                val corner = points[i]
+                val after = points[i + 1]
+                val into = hypot(corner.x - before.x, corner.y - before.y)
+                val away = hypot(after.x - corner.x, after.y - corner.y)
+                if (into < 0.001f || away < 0.001f) continue
+                val back = min(cut, into * 0.45f) / into
+                val on = min(cut, away * 0.45f) / away
+                out += Pt(corner.x + (before.x - corner.x) * back, corner.y + (before.y - corner.y) * back)
+                out += Pt(corner.x + (after.x - corner.x) * on, corner.y + (after.y - corner.y) * on)
+            }
+            out += points.last()
+            return out
+        }
+
+        private fun fireCircuitPulse(
+            trace: CircuitTrace,
+            start: Float,
+        ) {
+            if (circuitPulses.size >= 6) circuitPulses.removeAt(0)
+            circuitPulses += CircuitPulse(trace, start, circuitRandom.nextFloat() * 2f * PI.toFloat())
+        }
+
+        private fun updateAndDrawCircuit(
+            canvas: Canvas,
+            dtMs: Float,
+        ) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            if (circuitTraces.isEmpty()) routeCircuit(w, h)
+
+            val seconds = dtMs / 1000f
+            if (circuitReveal < 1f) {
+                circuitReveal = (circuitReveal + dtMs / 420f).coerceAtMost(1f)
+            }
+            circuitWag += dtMs / 150f
+
+            circuitNextPulseMs -= dtMs
+            if (circuitNextPulseMs <= 0f && circuitTraces.isNotEmpty()) {
+                circuitNextPulseMs = circuitPulseIntervalMs * (0.65f + circuitRandom.nextFloat() * 0.7f)
+                fireCircuitPulse(circuitTraces.random(circuitRandom), 0f)
+            }
+
+            circuitNextRouteMs -= dtMs
+            if (circuitNextRouteMs <= 0f) {
+                circuitNextRouteMs = circuitRouteIntervalMs
+                circuitLayoutSeed++
+                circuitPulses.clear()
+                routeCircuit(w, h)
+                circuitReveal = 0f
+            }
+
+            val travel = w * circuitPulseSpeed * seconds
+            circuitPulses.forEach { pulse ->
+                val before = pulse.distance
+                pulse.distance += travel
+
+                pulse.trace.pads.forEachIndexed { index, pad ->
+                    if (pad.distance in before..pulse.distance) pulse.litPads[index] = 1f
+                }
+                pulse.litPads.keys.toList().forEach { key ->
+                    val decayed = pulse.litPads.getValue(key) - dtMs / 700f
+                    if (decayed <= 0f) pulse.litPads.remove(key) else pulse.litPads[key] = decayed
+                }
+            }
+            circuitPulses.removeAll { it.distance > it.trace.total && it.litPads.isEmpty() }
+
+            val strokeW = maxOf(1.1f * resources.displayMetrics.density, h * 0.005f)
+            val traceColor = withAlpha(accentColor, 0.13f)
+            val landColor = withAlpha(accentColor, 0.20f)
+
+            circuitTraces.forEachIndexed { traceIndex, trace ->
+                val stagger = (circuitReveal * circuitTraces.size - traceIndex).coerceIn(0f, 1f)
+                if (stagger <= 0f) return@forEachIndexed
+
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeWidth = strokeW
+                paint.color = traceColor
+
+                var drawn = 0f
+                val target = trace.total * stagger
+                for (i in 0 until trace.points.size - 1) {
+                    if (drawn >= target) break
+                    val a = trace.points[i]
+                    val b = trace.points[i + 1]
+                    val seg = trace.lengths[i]
+                    val frac = if (seg <= 0f) 1f else ((target - drawn) / seg).coerceIn(0f, 1f)
+                    canvas.drawLine(a.x, a.y, a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac, paint)
+                    drawn += seg
                 }
 
-                for (i in 0 until col.length) {
-                    val cy = col.y - (i * charStep)
-                    if (cy < 0 || cy > h + charStep) continue
+                if (stagger < 1f) return@forEachIndexed
 
-                    if (i == 0) {
-                        textPaint.color = Color.WHITE
-                        textPaint.alpha = 240
+                // Terminal ring lands
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = strokeW * 0.9f
+                paint.color = landColor
+                val firstPt = trace.points.first()
+                val lastPt = trace.points.last()
+                canvas.drawCircle(firstPt.x, firstPt.y, strokeW * 2.6f, paint)
+                canvas.drawCircle(lastPt.x, lastPt.y, strokeW * 2.6f, paint)
+
+                // Elbow vias (flare when crossed by a signal)
+                paint.style = Paint.Style.FILL
+                trace.pads.forEachIndexed { index, pad ->
+                    var lit = 0f
+                    circuitPulses.forEach { pulse ->
+                        if (pulse.trace === trace) {
+                            lit = maxOf(lit, pulse.litPads[index] ?: 0f)
+                        }
+                    }
+                    paint.color = withAlpha(accentColor, 0.17f + 0.45f * lit)
+                    canvas.drawCircle(pad.center.x, pad.center.y, strokeW * (1.6f + 2.4f * lit), paint)
+                }
+            }
+
+            // Tapered breathing signal ribbons
+            circuitPulses.forEach { pulse ->
+                if (pulse.distance > pulse.trace.total) return@forEach
+
+                val tail = w * circuitTailLength
+                val swell = 1f + circuitTailSwell * sin(circuitWag + pulse.phase)
+                var samples = 0
+                circuitTailPath.reset()
+                for (i in 0..circuitTailSteps) {
+                    val along = i / circuitTailSteps.toFloat()
+                    val behind = pulse.distance - tail * along
+                    if (behind < 0f) break
+                    val point = pulse.trace.pointAt(behind)
+                    val ahead = pulse.trace.pointAt(behind + strokeW)
+                    val dx = ahead.x - point.x
+                    val dy = ahead.y - point.y
+                    val length = hypot(dx, dy).coerceAtLeast(0.001f)
+                    val half = strokeW * circuitTailWidth * swell * (1f - along) * (1f - along) / 2f
+                    val acrossX = -dy / length * half
+                    val acrossY = dx / length * half
+                    if (samples == 0) {
+                        circuitTailPath.moveTo(point.x + acrossX, point.y + acrossY)
                     } else {
-                        textPaint.color = accentColor
-                        val fadeAlpha = ((1f - (i.toFloat() / col.length.toFloat())) * 140).toInt().coerceIn(20, 160)
-                        textPaint.alpha = fadeAlpha
+                        circuitTailPath.lineTo(point.x + acrossX, point.y + acrossY)
                     }
-
-                    if (Random.nextFloat() < 0.02f) {
-                        col.chars[i] = glyphPool[Random.nextInt(glyphPool.size)]
-                    }
-
-                    canvas.drawText(col.chars[i].toString(), col.x, cy, textPaint)
+                    circuitTailEdge[samples * 2] = point.x - acrossX
+                    circuitTailEdge[samples * 2 + 1] = point.y - acrossY
+                    samples++
                 }
+
+                val head = pulse.trace.pointAt(pulse.distance)
+                if (samples > 1) {
+                    for (i in samples - 1 downTo 0) {
+                        circuitTailPath.lineTo(circuitTailEdge[i * 2], circuitTailEdge[i * 2 + 1])
+                    }
+                    circuitTailPath.close()
+                    val tailEnd = pulse.trace.pointAt((pulse.distance - tail).coerceAtLeast(0f))
+                    val gradLen = hypot(head.x - tailEnd.x, head.y - tailEnd.y)
+                    if (gradLen > 0.5f) {
+                        gradientPaint.shader =
+                            LinearGradient(
+                                head.x,
+                                head.y,
+                                tailEnd.x,
+                                tailEnd.y,
+                                intArrayOf(
+                                    withAlpha(accentColor, 0.85f),
+                                    withAlpha(accentColor, 0.38f),
+                                    withAlpha(accentColor, 0f),
+                                ),
+                                floatArrayOf(0f, 0.4f, 1f),
+                                Shader.TileMode.CLAMP,
+                            )
+                        canvas.drawPath(circuitTailPath, gradientPaint)
+                        gradientPaint.shader = null
+                    }
+                }
+
+                // Soft glow halo + flush rounded head
+                paint.style = Paint.Style.FILL
+                paint.color = withAlpha(accentColor, 0.10f)
+                canvas.drawCircle(head.x, head.y, strokeW * 3.4f, paint)
+                paint.color = withAlpha(accentColor, 0.92f)
+                canvas.drawCircle(head.x, head.y, strokeW * circuitTailWidth / 2f, paint)
+            }
+        }
+
+        // =========================================================================
+        // 4. Vector-inspired Code Rain Init, Update & Draw
+        // =========================================================================
+        private fun randomMatrixGlyph(): Char = matrixAlphabet[matrixRandom.nextInt(matrixAlphabet.size)]
+
+        private fun nextMatrixLane(): Float {
+            matrixLanesTaken++
+            return (matrixLanesTaken * 0.618_034f) % 1f
+        }
+
+        private fun newMatrixColumn(h: Float): MatrixColumn {
+            val length = 3 + matrixRandom.nextInt(6)
+            return MatrixColumn(
+                lane = nextMatrixLane(),
+                head = -matrixRandom.nextFloat() * h * 1.6f,
+                weight = 0.45f + matrixRandom.nextFloat() * 0.85f,
+                length = length,
+                glyphs = CharArray(length + 1) { randomMatrixGlyph() },
+            )
+        }
+
+        private fun initMatrix(
+            w: Float,
+            h: Float,
+        ) {
+            if (w <= 0f || h <= 0f) return
+            matrixColumns.clear()
+            matrixLanesTaken = 0
+            repeat(matrixColumnsCount) { matrixColumns += newMatrixColumn(h) }
+        }
+
+        private fun updateAndDrawCodeRain(
+            canvas: Canvas,
+            dtMs: Float,
+        ) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            if (matrixColumns.isEmpty()) initMatrix(w, h)
+
+            val cell = w / (matrixColumnsCount * matrixGlyphAdvance * matrixGlyphHeight)
+            val glyphSize = cell * matrixGlyphHeight
+            if (glyphSize < 2f) return
+
+            val seconds = dtMs / 1000f
+            textPaint.textSize = glyphSize
+
+            for (column in matrixColumns) {
+                column.head += cell * column.weight * 1.5f * seconds
+
+                if (matrixRandom.nextFloat() < dtMs / 340f) {
+                    column.glyphs[matrixRandom.nextInt(column.glyphs.size)] = randomMatrixGlyph()
+                }
+
+                if (column.head - column.length * cell > h) {
+                    column.head = -matrixRandom.nextFloat() * h * 0.6f
+                    for (i in column.glyphs.indices) column.glyphs[i] = randomMatrixGlyph()
+                }
+
+                val x = column.lane * w
+                if (x < -cell || x > w + cell) continue
+                val weightAlpha = (column.weight / 1.3f).coerceIn(0.25f, 1f)
+
+                for (i in 0..column.length) {
+                    val y = column.head - i * cell
+                    if (y < -cell || y > h + cell) continue
+
+                    val fade = 1f - i / (column.length + 1f)
+                    val alpha = (if (i == 0) 0.50f else 0.26f * fade * fade) * weightAlpha
+                    if (alpha < 0.005f) continue
+
+                    textPaint.color = withAlpha(accentColor, alpha)
+                    canvas.drawText(column.glyphs[i].toString(), x, y, textPaint)
+                }
+            }
+        }
+
+        // =========================================================================
+        // Main Draw Loop
+        // =========================================================================
+        override fun onDraw(canvas: Canvas) {
+            if (currentEffect == HeaderEffect.NOTHING) return
+
+            val now = SystemClock.uptimeMillis()
+            val dtMs =
+                if (lastFrameMs == 0L) {
+                    16f
+                } else {
+                    (now - lastFrameMs).coerceIn(1L, 50L).toFloat()
+                }
+            lastFrameMs = now
+
+            canvas.save()
+            canvas.clipPath(clipPath)
+
+            when (currentEffect) {
+                HeaderEffect.SNOW -> drawSnow(canvas)
+                HeaderEffect.MAZE -> updateAndDrawMaze(canvas, dtMs)
+                HeaderEffect.CIRCUIT -> updateAndDrawCircuit(canvas, dtMs)
+                HeaderEffect.CODE_RAIN -> updateAndDrawCodeRain(canvas, dtMs)
+                HeaderEffect.NOTHING -> {}
+            }
+
+            canvas.restore()
+
+            if (!isPaused && isShown) {
+                postInvalidateOnAnimation()
             }
         }
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
+            lastFrameMs = 0L
             if (currentEffect != HeaderEffect.NOTHING && !isPaused) {
                 postInvalidateOnAnimation()
             }
@@ -747,6 +972,7 @@ class HeaderSurfaceView
         ) {
             super.onVisibilityChanged(changedView, visibility)
             if (visibility == VISIBLE && !isPaused && currentEffect != HeaderEffect.NOTHING) {
+                lastFrameMs = 0L
                 postInvalidateOnAnimation()
             }
         }
@@ -754,6 +980,7 @@ class HeaderSurfaceView
         override fun onWindowVisibilityChanged(visibility: Int) {
             super.onWindowVisibilityChanged(visibility)
             if (visibility == VISIBLE && !isPaused && currentEffect != HeaderEffect.NOTHING) {
+                lastFrameMs = 0L
                 postInvalidateOnAnimation()
             }
         }
