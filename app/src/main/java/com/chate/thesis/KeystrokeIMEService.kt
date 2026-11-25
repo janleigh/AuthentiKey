@@ -165,26 +165,44 @@ class KeystrokeIMEService : InputMethodService() {
                 intent ?: return
                 when (intent.action) {
                     ACTION_SET_MODE -> {
-                        currentMode = intent.getStringExtra("mode") ?: "IDLE"
+                        val requestedMode = intent.getStringExtra("mode") ?: "IDLE"
                         currentUserId = intent.getStringExtra("user_id") ?: MainActivity.DEFAULT_USER_ID
+                        val profile = if (::profileManager.isInitialized) profileManager.getProfile(currentUserId) else null
 
-                        if (::enrollmentText.isInitialized) {
-                            if (currentMode == "ENROLL") {
-                                enrollmentText.text = "ENROLLING..."
-                                statusText.text = "PENDING"
+                        if (requestedMode == "ENROLL" && profile?.awaitingNextRound == true) {
+                            currentMode = "IDLE"
+                            if (::enrollmentText.isInitialized) {
+                                enrollmentText.text =
+                                    formatImeEnrollmentBadge(profile.currentRound, profile.roundKeystrokes, true)
+                                statusText.text = "PAUSED"
                                 setIndicatorColor(R.color.risk_warn)
                                 scoreText.text = ""
-                            } else if (currentMode == "VERIFY") {
-                                enrollmentText.text = ""
-                                statusText.text = "READY"
-                                setIndicatorColor(R.color.risk_allow)
-                                scoreText.text = "0.00"
-                                riskScorer.resetHistory()
-                            } else {
-                                enrollmentText.text = ""
-                                statusText.text = "IDLE"
-                                setIndicatorColor(R.color.text_secondary)
-                                scoreText.text = ""
+                            }
+                        } else {
+                            currentMode = requestedMode
+                            if (::enrollmentText.isInitialized) {
+                                if (currentMode == "ENROLL") {
+                                    enrollmentText.text =
+                                        formatImeEnrollmentBadge(
+                                            profile?.currentRound ?: 1,
+                                            profile?.roundKeystrokes ?: 0,
+                                            false,
+                                        )
+                                    statusText.text = "PENDING"
+                                    setIndicatorColor(R.color.risk_warn)
+                                    scoreText.text = ""
+                                } else if (currentMode == "VERIFY") {
+                                    enrollmentText.text = ""
+                                    statusText.text = "READY"
+                                    setIndicatorColor(R.color.risk_allow)
+                                    scoreText.text = "0.00"
+                                    riskScorer.resetHistory()
+                                } else {
+                                    enrollmentText.text = ""
+                                    statusText.text = "IDLE"
+                                    setIndicatorColor(R.color.text_secondary)
+                                    scoreText.text = ""
+                                }
                             }
                         }
                         eventBuffer.clear()
@@ -515,12 +533,23 @@ class KeystrokeIMEService : InputMethodService() {
             return
         }
         if (!profile.isReady) {
-            currentMode = "ENROLL"
-            if (::statusText.isInitialized) {
-                statusText.text = "PENDING"
-                setIndicatorColor(R.color.risk_warn)
-                enrollmentText.text = "${profile.progressPct.toInt()}%"
-                scoreText.text = ""
+            if (profile.awaitingNextRound) {
+                currentMode = "IDLE"
+                if (::statusText.isInitialized) {
+                    statusText.text = "PAUSED"
+                    setIndicatorColor(R.color.risk_warn)
+                    enrollmentText.text = formatImeEnrollmentBadge(profile.currentRound, profile.roundKeystrokes, true)
+                    scoreText.text = ""
+                }
+                eventBuffer.clear()
+            } else {
+                currentMode = "ENROLL"
+                if (::statusText.isInitialized) {
+                    statusText.text = "PENDING"
+                    setIndicatorColor(R.color.risk_warn)
+                    enrollmentText.text = formatImeEnrollmentBadge(profile.currentRound, profile.roundKeystrokes, false)
+                    scoreText.text = ""
+                }
             }
             return
         }
@@ -1577,13 +1606,29 @@ class KeystrokeIMEService : InputMethodService() {
     private fun handleEnrollment(fv: FeatureVector) {
         val profile = profileManager.addEnrollmentWindow(currentUserId, fv)
 
-        enrollmentText.text = "${profile.progressPct.toInt()}%"
+        if (::enrollmentText.isInitialized) {
+            enrollmentText.text =
+                formatImeEnrollmentBadge(profile.currentRound, profile.roundKeystrokes, profile.awaitingNextRound)
+        }
+
+        if (profile.awaitingNextRound) {
+            currentMode = "IDLE"
+            eventBuffer.clear()
+            if (::statusText.isInitialized) {
+                statusText.text = "PAUSED"
+                setIndicatorColor(R.color.risk_warn)
+                scoreText.text = ""
+            }
+        }
 
         val intent =
             Intent(MainActivity.ACTION_ENROLLMENT_UPDATE).apply {
                 putExtra("keystroke_count", profile.keystrokeCount)
                 putExtra("progress_pct", profile.progressPct)
                 putExtra("status", profile.status)
+                putExtra("current_round", profile.currentRound)
+                putExtra("round_keystrokes", profile.roundKeystrokes)
+                putExtra("awaiting_next_round", profile.awaitingNextRound)
             }
         LocalBroadcastManager.getInstance(this).sendBroadcast(intent)
 
