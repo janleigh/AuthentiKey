@@ -34,6 +34,11 @@ class EnrollmentLayoutContractTest {
                 "@+id/enrollTransitionNextPace",
                 "@+id/enrollTransitionNextInstruction",
                 "@+id/btnStartNextRound",
+                "@+id/enrollLanguageChipGroup",
+                "@+id/chipLangEnglish",
+                "@+id/chipLangTagalog",
+                "@+id/chipLangHiligaynon",
+                "@+id/chipLangAklanon",
             )
         for (id in requiredIds) {
             assertTrue("Missing required Step 3 view id: $id", xml.contains(id))

@@ -1275,6 +1275,53 @@
                                     app:iconTint="?attr/colorOnSurfaceVariant" />
                             </LinearLayout>
 
+                            <!-- Language / Dialect Selector -->
+                            <HorizontalScrollView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:scrollbars="none"
+                                android:layout_marginBottom="12dp">
+
+                                <com.google.android.material.chip.ChipGroup
+                                    android:id="@+id/enrollLanguageChipGroup"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    app:singleLine="true"
+                                    app:singleSelection="true"
+                                    app:selectionRequired="true"
+                                    app:chipSpacingHorizontal="8dp">
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chipLangEnglish"
+                                        style="@style/Widget.Material3.Chip.Filter"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:checked="true"
+                                        android:text="English" />
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chipLangTagalog"
+                                        style="@style/Widget.Material3.Chip.Filter"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Tagalog" />
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chipLangHiligaynon"
+                                        style="@style/Widget.Material3.Chip.Filter"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Hiligaynon / Ilonggo" />
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chipLangAklanon"
+                                        style="@style/Widget.Material3.Chip.Filter"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Aklanon" />
+                                </com.google.android.material.chip.ChipGroup>
+                            </HorizontalScrollView>
+
                             <!-- Monkeytype Word Stream Container -->
                             <FrameLayout
                                 android:id="@+id/monkeytypeWordContainer"

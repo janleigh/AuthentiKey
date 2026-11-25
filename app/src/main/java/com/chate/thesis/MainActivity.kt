@@ -146,6 +146,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var enrollTransitionNextPace: TextView
     private lateinit var enrollTransitionNextInstruction: TextView
     private lateinit var btnStartNextRound: Button
+    private lateinit var enrollLanguageChipGroup: ChipGroup
     private lateinit var monkeytypeWordCountText: TextView
     private lateinit var btnMonkeytypeRestart: Button
     private lateinit var monkeytypeWordsDisplay: TextView
@@ -228,22 +229,7 @@ class MainActivity : AppCompatActivity() {
     private var currentSearchQuery: String = ""
 
     // MONKEYTYPE ENGINE STATE
-    private val monkeytypeDictionary =
-        listOf(
-            "the", "be", "to", "of", "and", "a", "in", "that", "have", "it",
-            "for", "not", "on", "with", "he", "as", "you", "do", "at", "this",
-            "but", "his", "by", "from", "they", "we", "say", "her", "she", "or",
-            "an", "will", "my", "one", "all", "would", "there", "their", "what",
-            "so", "up", "out", "if", "about", "who", "get", "which", "go", "me",
-            "when", "make", "can", "like", "time", "no", "just", "him", "know",
-            "take", "people", "into", "year", "your", "good", "some", "could",
-            "them", "see", "other", "than", "then", "now", "look", "only", "come",
-            "its", "over", "think", "also", "back", "after", "use", "two", "how",
-            "our", "work", "first", "well", "way", "even", "new", "want", "because",
-            "any", "these", "give", "day", "most", "us", "system", "secure", "device",
-            "keystroke", "rhythm", "cadence", "behavior", "typing", "biometric", "protect",
-            "speed", "focus", "finger", "hand", "input", "sensor", "model", "pattern",
-        )
+    private var currentEnrollmentLanguage: EnrollmentLanguage = EnrollmentLanguage.ENGLISH
     private val targetWords = mutableListOf<String>()
     private var currentWordIndex = 0
     private var currentTypedWord = ""
@@ -449,6 +435,7 @@ class MainActivity : AppCompatActivity() {
         enrollTransitionNextPace = findViewById(R.id.enrollTransitionNextPace)
         enrollTransitionNextInstruction = findViewById(R.id.enrollTransitionNextInstruction)
         btnStartNextRound = findViewById(R.id.btnStartNextRound)
+        enrollLanguageChipGroup = findViewById(R.id.enrollLanguageChipGroup)
         monkeytypeWordCountText = findViewById(R.id.monkeytypeWordCountText)
         btnMonkeytypeRestart = findViewById(R.id.btnMonkeytypeRestart)
         monkeytypeWordsDisplay = findViewById(R.id.monkeytypeWordsDisplay)
@@ -957,6 +944,31 @@ class MainActivity : AppCompatActivity() {
     // MONKEYTYPE ENGINE IMPLEMENTATION
     // =========================================================================
     private fun setupMonkeytypeEngine() {
+        val enrollPrefs = getSharedPreferences("enrollment_prefs", Context.MODE_PRIVATE)
+        currentEnrollmentLanguage =
+            EnrollmentLanguage.fromId(enrollPrefs.getString("enrollment_language", EnrollmentLanguage.ENGLISH.id))
+        when (currentEnrollmentLanguage) {
+            EnrollmentLanguage.ENGLISH -> enrollLanguageChipGroup.check(R.id.chipLangEnglish)
+            EnrollmentLanguage.TAGALOG -> enrollLanguageChipGroup.check(R.id.chipLangTagalog)
+            EnrollmentLanguage.HILIGAYNON -> enrollLanguageChipGroup.check(R.id.chipLangHiligaynon)
+            EnrollmentLanguage.AKLANON -> enrollLanguageChipGroup.check(R.id.chipLangAklanon)
+        }
+        enrollLanguageChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            val selectedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val chosen =
+                when (selectedId) {
+                    R.id.chipLangTagalog -> EnrollmentLanguage.TAGALOG
+                    R.id.chipLangHiligaynon -> EnrollmentLanguage.HILIGAYNON
+                    R.id.chipLangAklanon -> EnrollmentLanguage.AKLANON
+                    else -> EnrollmentLanguage.ENGLISH
+                }
+            if (chosen != currentEnrollmentLanguage) {
+                currentEnrollmentLanguage = chosen
+                enrollPrefs.edit().putString("enrollment_language", chosen.id).apply()
+                resetMonkeytypeWords()
+            }
+        }
+
         resetMonkeytypeWords()
 
         btnMonkeytypeRestart.setOnClickListener {
@@ -1028,10 +1040,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun resetMonkeytypeWords() {
+        val wordBank = EnrollmentWordBanks.wordsFor(currentEnrollmentLanguage)
         targetWords.clear()
         val random = Random()
         for (i in 0 until 60) {
-            val word = monkeytypeDictionary[random.nextInt(monkeytypeDictionary.size)]
+            val word = wordBank[random.nextInt(wordBank.size)]
             targetWords.add(word)
         }
 
@@ -1045,9 +1058,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun generateMoreWords() {
+        val wordBank = EnrollmentWordBanks.wordsFor(currentEnrollmentLanguage)
         val random = Random()
         for (i in 0 until 30) {
-            targetWords.add(monkeytypeDictionary[random.nextInt(monkeytypeDictionary.size)])
+            targetWords.add(wordBank[random.nextInt(wordBank.size)])
         }
     }
 
