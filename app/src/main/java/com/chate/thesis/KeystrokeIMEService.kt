@@ -100,6 +100,7 @@ class KeystrokeIMEService : InputMethodService() {
     private lateinit var profileManager: ProfileManager
     private lateinit var riskScorer: RiskScorer
     private lateinit var securityLogger: SecurityLogger
+    private lateinit var verifierPreferences: VerifierPreferences
 
     private var currentMode = "IDLE"
     private var currentUserId = MainActivity.DEFAULT_USER_ID
@@ -200,6 +201,9 @@ class KeystrokeIMEService : InputMethodService() {
                         } else {
                             lockDevice(this@KeystrokeIMEService)
                         }
+                    }
+                    VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED -> {
+                        syncModeFromPreferences(resetRiskIfActive = true)
                     }
                     KeyboardPreferences.ACTION_SETTINGS_CHANGED -> {
                         applyKeyboardPreferences()
@@ -310,12 +314,14 @@ class KeystrokeIMEService : InputMethodService() {
         profileManager = ProfileManager(this, testingMode = true)
         riskScorer = RiskScorer()
         securityLogger = SecurityLogger(this)
+        verifierPreferences = VerifierPreferences(this)
         touchSlop = ViewConfiguration.get(this).scaledTouchSlop
 
         val filter =
             IntentFilter().apply {
                 addAction(ACTION_SET_MODE)
                 addAction(ACTION_STEP_UP_RESULT)
+                addAction(VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED)
                 addAction(KeyboardPreferences.ACTION_SETTINGS_CHANGED)
                 addAction(ThemePreferences.ACTION_THEME_CHANGED)
             }
@@ -472,25 +478,8 @@ class KeystrokeIMEService : InputMethodService() {
         applyKeyboardPreferences()
         updateShiftKey(keyboardView)
 
-        // Update mode on attach
-        val profile = profileManager.getProfile(MainActivity.DEFAULT_USER_ID)
-        if (profile != null) {
-            if (profile.isReady) {
-                currentMode = "VERIFY"
-                statusText.text = "READY"
-                setIndicatorColor(R.color.risk_allow)
-                scoreText.text = "0.00"
-            } else {
-                currentMode = "ENROLL"
-                statusText.text = "PENDING"
-                setIndicatorColor(R.color.risk_warn)
-                enrollmentText.text = "${profile.progressPct.toInt()}%"
-            }
-        } else {
-            currentMode = "IDLE"
-            statusText.text = "IDLE"
-            setIndicatorColor(R.color.text_secondary)
-        }
+        // Update mode on attach from persisted verifier state
+        syncModeFromPreferences()
 
         lastThemedConfig = getThemeSignature()
         return keyboardView
@@ -505,6 +494,80 @@ class KeystrokeIMEService : InputMethodService() {
             reloadInputView()
         }
         applyKeyboardPreferences()
+        syncModeFromPreferences()
+    }
+
+    private fun syncModeFromPreferences(
+        resetRiskIfActive: Boolean = false,
+        broadcastAutoResume: Boolean = false,
+    ) {
+        if (!::verifierPreferences.isInitialized || !::profileManager.isInitialized) return
+        val profile = profileManager.getProfile(currentUserId)
+        if (profile == null) {
+            currentMode = "IDLE"
+            if (::statusText.isInitialized) {
+                statusText.text = "IDLE"
+                setIndicatorColor(R.color.text_secondary)
+                scoreText.text = ""
+                enrollmentText.text = ""
+            }
+            eventBuffer.clear()
+            return
+        }
+        if (!profile.isReady) {
+            currentMode = "ENROLL"
+            if (::statusText.isInitialized) {
+                statusText.text = "PENDING"
+                setIndicatorColor(R.color.risk_warn)
+                enrollmentText.text = "${profile.progressPct.toInt()}%"
+                scoreText.text = ""
+            }
+            return
+        }
+
+        val snapshot = verifierPreferences.getSnapshot()
+        when (snapshot.mode) {
+            VerifierMode.ACTIVE -> {
+                val shouldReset = resetRiskIfActive || snapshot.autoResumed || currentMode != "VERIFY"
+                currentMode = "VERIFY"
+                if (::statusText.isInitialized) {
+                    statusText.text = "READY"
+                    setIndicatorColor(R.color.risk_allow)
+                    enrollmentText.text = ""
+                    if (shouldReset) {
+                        scoreText.text = "0.00"
+                    }
+                }
+                if (shouldReset) {
+                    riskScorer.resetHistory()
+                    eventBuffer.clear()
+                }
+                if (snapshot.autoResumed || broadcastAutoResume) {
+                    LocalBroadcastManager.getInstance(this)
+                        .sendBroadcast(Intent(VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED))
+                }
+            }
+            VerifierMode.PAUSED -> {
+                currentMode = "IDLE"
+                if (::statusText.isInitialized) {
+                    statusText.text = "PAUSED"
+                    setIndicatorColor(R.color.risk_warn)
+                    scoreText.text = ""
+                    enrollmentText.text = ""
+                }
+                eventBuffer.clear()
+            }
+            VerifierMode.OFF -> {
+                currentMode = "IDLE"
+                if (::statusText.isInitialized) {
+                    statusText.text = "IDLE"
+                    setIndicatorColor(R.color.text_secondary)
+                    scoreText.text = ""
+                    enrollmentText.text = ""
+                }
+                eventBuffer.clear()
+            }
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -1448,6 +1511,15 @@ class KeystrokeIMEService : InputMethodService() {
     // =========================================================================
 
     private fun checkAndFlush() {
+        if (currentMode == "IDLE") {
+            if (::verifierPreferences.isInitialized && verifierPreferences.getSnapshot().autoResumed) {
+                syncModeFromPreferences(resetRiskIfActive = true, broadcastAutoResume = true)
+            } else {
+                eventBuffer.clear()
+            }
+            return
+        }
+
         // Find pairs and filter
         var validPairs = 0
         val downEvents = mutableMapOf<Int, KeystrokeEvent>()
@@ -1513,10 +1585,10 @@ class KeystrokeIMEService : InputMethodService() {
         LocalBroadcastManager.getInstance(this).sendBroadcast(intent)
 
         if (profile.isReady) {
-            currentMode = "VERIFY"
-            statusText.text = "READY"
-            setIndicatorColor(R.color.risk_allow)
-            enrollmentText.text = ""
+            verifierPreferences.activate()
+            syncModeFromPreferences(resetRiskIfActive = true)
+            LocalBroadcastManager.getInstance(this)
+                .sendBroadcast(Intent(VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED))
         }
     }
 

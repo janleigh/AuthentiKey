@@ -46,12 +46,15 @@ class BlockedActivity : AppCompatActivity() {
             if (resultCode == RESULT_OK) {
                 // Authentication succeeded, proceed with unblocking
                 profileManager.deleteUser(MainActivity.DEFAULT_USER_ID)
+                VerifierPreferences(this).turnOff()
 
                 val intent =
                     Intent(KeystrokeIMEService.ACTION_SET_MODE).apply {
                         putExtra("mode", "IDLE")
                     }
                 LocalBroadcastManager.getInstance(this).sendBroadcast(intent)
+                LocalBroadcastManager.getInstance(this)
+                    .sendBroadcast(Intent(VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED))
 
                 Toast.makeText(this, "Profile reset. Try enrolling again.", Toast.LENGTH_SHORT).show()
 
