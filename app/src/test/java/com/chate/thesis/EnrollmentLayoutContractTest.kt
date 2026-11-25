@@ -39,5 +39,6 @@ class EnrollmentLayoutContractTest {
             assertTrue("Missing required Step 3 view id: $id", xml.contains(id))
         }
         assertFalse("Legacy 250 keystroke placeholder must be removed", xml.contains("Keystrokes: 0 / 250"))
+        assertFalse("Legacy ~250 keys onboarding copy must be updated", xml.contains("~250 keys"))
     }
 }

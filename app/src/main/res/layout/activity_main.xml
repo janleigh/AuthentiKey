@@ -281,7 +281,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="Type short sample to calibrate rhythm (~250 keys)"
+                                        android:text="Complete 3 short typing rounds (150 keys each)"
                                         android:textColor="?attr/colorOnSurface"
                                         android:textSize="12sp"
                                         android:layout_marginStart="10dp" />
