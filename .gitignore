@@ -18,6 +18,7 @@ local.properties
 # bs
 .agents
 .impeccable
+context/
 docs/superpowers
 PRODUCT.md
 DESIGN.md

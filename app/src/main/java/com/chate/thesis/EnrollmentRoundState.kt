@@ -7,7 +7,6 @@ const val MIN_ENROLLMENT_VECTORS = 5
 
 data class EnrollmentRoundCue(
     val round: Int,
-    val paceTitle: String,
     val instruction: String,
 )
 
@@ -24,19 +23,16 @@ fun roundCueFor(round: Int): EnrollmentRoundCue {
         1 ->
             EnrollmentRoundCue(
                 round = 1,
-                paceTitle = "Natural Typing",
                 instruction = "Type at your normal everyday pace.",
             )
         2 ->
             EnrollmentRoundCue(
                 round = 2,
-                paceTitle = "Natural Typing",
                 instruction = "Take a brief pause if needed, then type naturally again.",
             )
         else ->
             EnrollmentRoundCue(
                 round = 3,
-                paceTitle = "Final Calibration",
                 instruction = "One last natural typing round to lock in your rhythm.",
             )
     }

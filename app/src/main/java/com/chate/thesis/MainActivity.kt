@@ -138,7 +138,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var enrollStep3Typing: View
     private lateinit var enrollRoundHeaderCard: View
     private lateinit var enrollRoundBadge: TextView
-    private lateinit var enrollRoundPaceTitle: TextView
     private lateinit var enrollRoundInstruction: TextView
     private lateinit var monkeytypeArenaCard: View
     private lateinit var enrollRoundTransitionCard: View
@@ -427,7 +426,6 @@ class MainActivity : AppCompatActivity() {
         enrollStep3Typing = findViewById(R.id.enrollStep3Typing)
         enrollRoundHeaderCard = findViewById(R.id.enrollRoundHeaderCard)
         enrollRoundBadge = findViewById(R.id.enrollRoundBadge)
-        enrollRoundPaceTitle = findViewById(R.id.enrollRoundPaceTitle)
         enrollRoundInstruction = findViewById(R.id.enrollRoundInstruction)
         monkeytypeArenaCard = findViewById(R.id.monkeytypeArenaCard)
         enrollRoundTransitionCard = findViewById(R.id.enrollRoundTransitionCard)
@@ -1250,7 +1248,7 @@ class MainActivity : AppCompatActivity() {
             }
         LocalBroadcastManager.getInstance(this).sendBroadcast(intent)
         val cue = roundCueFor(profile.currentRound)
-        enrollRhythmStatus.text = "Round ${cue.round} of $ENROLLMENT_ROUNDS • ${cue.paceTitle}"
+        enrollRhythmStatus.text = "Round ${cue.round} of $ENROLLMENT_ROUNDS"
         monkeytypeInput.requestFocus()
     }
 
@@ -1267,7 +1265,6 @@ class MainActivity : AppCompatActivity() {
         val cue = roundCueFor(round)
 
         enrollRoundBadge.text = "ROUND $round OF $ENROLLMENT_ROUNDS"
-        enrollRoundPaceTitle.text = cue.paceTitle
         enrollRoundInstruction.text = cue.instruction
         enrollKeystrokeCounter.text =
             "Round $round: ${roundKs.coerceAtMost(KEYSTROKES_PER_ROUND)} / $KEYSTROKES_PER_ROUND"
@@ -1275,7 +1272,7 @@ class MainActivity : AppCompatActivity() {
         if (awaiting && round < ENROLLMENT_ROUNDS) {
             val nextCue = roundCueFor(round + 1)
             enrollTransitionTitle.text = "Round $round of $ENROLLMENT_ROUNDS Complete"
-            enrollTransitionNextPace.text = "Next up: Round ${nextCue.round} • ${nextCue.paceTitle}"
+            enrollTransitionNextPace.text = "Next up: Round ${nextCue.round}"
             enrollTransitionNextInstruction.text = nextCue.instruction
             btnStartNextRound.text = "Start Round ${nextCue.round}"
             monkeytypeArenaCard.visibility = View.GONE
@@ -1657,7 +1654,7 @@ class MainActivity : AppCompatActivity() {
         )
         if (!awaitingNextRound) {
             val cue = roundCueFor(currentRound)
-            enrollRhythmStatus.text = "Round ${cue.round} of $ENROLLMENT_ROUNDS • ${cue.paceTitle} ($keystrokeCount total keystrokes)"
+            enrollRhythmStatus.text = "Round ${cue.round} of $ENROLLMENT_ROUNDS ($keystrokeCount total keystrokes)"
         }
 
         if (status == "READY" || status == "ACTIVE") {

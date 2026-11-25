@@ -26,7 +26,6 @@ class EnrollmentLayoutContractTest {
             listOf(
                 "@+id/enrollRoundHeaderCard",
                 "@+id/enrollRoundBadge",
-                "@+id/enrollRoundPaceTitle",
                 "@+id/enrollRoundInstruction",
                 "@+id/monkeytypeArenaCard",
                 "@+id/enrollRoundTransitionCard",
@@ -43,6 +42,7 @@ class EnrollmentLayoutContractTest {
         for (id in requiredIds) {
             assertTrue("Missing required Step 3 view id: $id", xml.contains(id))
         }
+        assertFalse("Legacy pace label 'Natural Typing' must be removed", xml.contains("Natural Typing"))
         assertFalse("Legacy 250 keystroke placeholder must be removed", xml.contains("Keystrokes: 0 / 250"))
         assertFalse("Legacy ~250 keys onboarding copy must be updated", xml.contains("~250 keys"))
     }
