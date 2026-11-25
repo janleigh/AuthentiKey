@@ -1443,7 +1443,7 @@ class MainActivity : AppCompatActivity() {
         if (!::cardNewUserGuide.isInitialized) return
 
         if (profile == null) {
-            guideTagText.text = "NEW RESPONDENT SETUP"
+            guideTagText.text = "GETTING STARTED"
             guideTagText.setTextColor(ContextCompat.getColor(this, R.color.md_theme_primary))
             guideTagText.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.md_theme_primaryContainer))
             guideTitleText.text = "Are you new here?"

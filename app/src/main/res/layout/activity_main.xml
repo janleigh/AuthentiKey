@@ -150,7 +150,7 @@
                     android:paddingTop="20dp"
                     android:paddingBottom="24dp">
 
-                    <!-- NEW RESPONDENT ONBOARDING GUIDE / "ARE YOU NEW HERE?" CARD -->
+                    <!-- ONBOARDING GUIDE / "ARE YOU NEW HERE?" CARD -->
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/cardNewUserGuide"
                         android:layout_width="match_parent"
@@ -181,7 +181,7 @@
                                     android:id="@+id/guideTagText"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="NEW RESPONDENT SETUP"
+                                    android:text="GETTING STARTED"
                                     android:textColor="?attr/colorPrimary"
                                     android:textSize="11sp"
                                     android:fontFamily="sans-serif-bold"
