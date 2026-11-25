@@ -136,6 +136,16 @@ class MainActivity : AppCompatActivity() {
 
     // Step 3: MONKEYTYPE WORD TYPING ARENA
     private lateinit var enrollStep3Typing: View
+    private lateinit var enrollRoundHeaderCard: View
+    private lateinit var enrollRoundBadge: TextView
+    private lateinit var enrollRoundPaceTitle: TextView
+    private lateinit var enrollRoundInstruction: TextView
+    private lateinit var monkeytypeArenaCard: View
+    private lateinit var enrollRoundTransitionCard: View
+    private lateinit var enrollTransitionTitle: TextView
+    private lateinit var enrollTransitionNextPace: TextView
+    private lateinit var enrollTransitionNextInstruction: TextView
+    private lateinit var btnStartNextRound: Button
     private lateinit var monkeytypeWordCountText: TextView
     private lateinit var btnMonkeytypeRestart: Button
     private lateinit var monkeytypeWordsDisplay: TextView
@@ -268,7 +278,17 @@ class MainActivity : AppCompatActivity() {
                         val keystrokeCount = intent.getIntExtra("keystroke_count", 0)
                         val progress = intent.getDoubleExtra("progress_pct", 0.0)
                         val status = intent.getStringExtra("status") ?: "PENDING"
-                        updateEnrollmentDisplay(keystrokeCount, progress, status)
+                        val currentRound = intent.getIntExtra("current_round", 1)
+                        val roundKeystrokes = intent.getIntExtra("round_keystrokes", keystrokeCount)
+                        val awaitingNextRound = intent.getBooleanExtra("awaiting_next_round", false)
+                        updateEnrollmentDisplay(
+                            keystrokeCount = keystrokeCount,
+                            progress = progress,
+                            status = status,
+                            currentRound = currentRound,
+                            roundKeystrokes = roundKeystrokes,
+                            awaitingNextRound = awaitingNextRound,
+                        )
                     }
                     VerifierPreferences.ACTION_VERIFIER_STATE_CHANGED -> {
                         renderVerifierCard()
@@ -419,6 +439,16 @@ class MainActivity : AppCompatActivity() {
 
         // Step 3 Monkeytype
         enrollStep3Typing = findViewById(R.id.enrollStep3Typing)
+        enrollRoundHeaderCard = findViewById(R.id.enrollRoundHeaderCard)
+        enrollRoundBadge = findViewById(R.id.enrollRoundBadge)
+        enrollRoundPaceTitle = findViewById(R.id.enrollRoundPaceTitle)
+        enrollRoundInstruction = findViewById(R.id.enrollRoundInstruction)
+        monkeytypeArenaCard = findViewById(R.id.monkeytypeArenaCard)
+        enrollRoundTransitionCard = findViewById(R.id.enrollRoundTransitionCard)
+        enrollTransitionTitle = findViewById(R.id.enrollTransitionTitle)
+        enrollTransitionNextPace = findViewById(R.id.enrollTransitionNextPace)
+        enrollTransitionNextInstruction = findViewById(R.id.enrollTransitionNextInstruction)
+        btnStartNextRound = findViewById(R.id.btnStartNextRound)
         monkeytypeWordCountText = findViewById(R.id.monkeytypeWordCountText)
         btnMonkeytypeRestart = findViewById(R.id.btnMonkeytypeRestart)
         monkeytypeWordsDisplay = findViewById(R.id.monkeytypeWordsDisplay)
@@ -890,6 +920,18 @@ class MainActivity : AppCompatActivity() {
         btnStep2Next.setOnClickListener {
             setEnrollmentStep(3)
             startEnrollmentSession()
+            val profile = profileManager.getProfile(DEFAULT_USER_ID)
+            if (profile?.awaitingNextRound != true) {
+                monkeytypeInput.requestFocus()
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showSoftInput(monkeytypeInput, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+        btnStartNextRound.setOnClickListener {
+            val updated = profileManager.advanceToNextRound(DEFAULT_USER_ID)
+            resetMonkeytypeWords()
+            renderEnrollmentRoundState(updated)
+            startEnrollmentSession()
             monkeytypeInput.requestFocus()
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showSoftInput(monkeytypeInput, InputMethodManager.SHOW_IMPLICIT)
@@ -1157,26 +1199,80 @@ class MainActivity : AppCompatActivity() {
         val profile = profileManager.getProfile(DEFAULT_USER_ID)
         if (profile != null && profile.isReady) {
             setEnrollmentStep(4)
-        } else if (profile != null && profile.keystrokeCount > 0) {
+        } else if (profile != null && (profile.keystrokeCount > 0 || profile.currentRound > 1 || profile.awaitingNextRound)) {
             setEnrollmentStep(3)
-            updateEnrollmentDisplay(profile.keystrokeCount, profile.progressPct, profile.status)
+            updateEnrollmentDisplay(
+                keystrokeCount = profile.keystrokeCount,
+                progress = profile.progressPct,
+                status = profile.status,
+                currentRound = profile.currentRound,
+                roundKeystrokes = profile.roundKeystrokes,
+                awaitingNextRound = profile.awaitingNextRound,
+            )
         } else {
             setEnrollmentStep(1)
+            renderEnrollmentRoundState(null)
         }
         checkKeyboardState()
         checkDeviceAdminState()
     }
 
     private fun startEnrollmentSession() {
-        profileManager.getOrCreateProfile(DEFAULT_USER_ID)
+        val profile = profileManager.getOrCreateProfile(DEFAULT_USER_ID)
+        renderEnrollmentRoundState(profile)
+        if (profile.awaitingNextRound) {
+            val pauseIntent =
+                Intent(KeystrokeIMEService.ACTION_SET_MODE).apply {
+                    putExtra("mode", "IDLE")
+                    putExtra("user_id", DEFAULT_USER_ID)
+                }
+            LocalBroadcastManager.getInstance(this).sendBroadcast(pauseIntent)
+            return
+        }
         val intent =
             Intent(KeystrokeIMEService.ACTION_SET_MODE).apply {
                 putExtra("mode", "ENROLL")
                 putExtra("user_id", DEFAULT_USER_ID)
             }
         LocalBroadcastManager.getInstance(this).sendBroadcast(intent)
-        enrollRhythmStatus.text = "IME listening in ENROLL mode • Type words naturally"
+        val cue = roundCueFor(profile.currentRound)
+        enrollRhythmStatus.text = "Round ${cue.round} of $ENROLLMENT_ROUNDS • ${cue.paceTitle}"
         monkeytypeInput.requestFocus()
+    }
+
+    private fun renderEnrollmentRoundState(
+        profile: UserProfile?,
+        roundOverride: Int? = null,
+        roundKeystrokesOverride: Int? = null,
+        awaitingOverride: Boolean? = null,
+    ) {
+        if (!::enrollRoundBadge.isInitialized) return
+        val round = (roundOverride ?: profile?.currentRound ?: 1).coerceIn(1, ENROLLMENT_ROUNDS)
+        val roundKs = (roundKeystrokesOverride ?: profile?.roundKeystrokes ?: 0).coerceAtLeast(0)
+        val awaiting = awaitingOverride ?: profile?.awaitingNextRound ?: false
+        val cue = roundCueFor(round)
+
+        enrollRoundBadge.text = "ROUND $round OF $ENROLLMENT_ROUNDS"
+        enrollRoundPaceTitle.text = cue.paceTitle
+        enrollRoundInstruction.text = cue.instruction
+        enrollKeystrokeCounter.text =
+            "Round $round: ${roundKs.coerceAtMost(KEYSTROKES_PER_ROUND)} / $KEYSTROKES_PER_ROUND"
+
+        if (awaiting && round < ENROLLMENT_ROUNDS) {
+            val nextCue = roundCueFor(round + 1)
+            enrollTransitionTitle.text = "Round $round of $ENROLLMENT_ROUNDS Complete"
+            enrollTransitionNextPace.text = "Next up: Round ${nextCue.round} • ${nextCue.paceTitle}"
+            enrollTransitionNextInstruction.text = nextCue.instruction
+            btnStartNextRound.text = "Start Round ${nextCue.round}"
+            monkeytypeArenaCard.visibility = View.GONE
+            enrollRoundTransitionCard.visibility = View.VISIBLE
+            enrollRhythmStatus.text = "Round $round saved • Ready for Round ${nextCue.round}"
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(monkeytypeInput.windowToken, 0)
+        } else {
+            monkeytypeArenaCard.visibility = View.VISIBLE
+            enrollRoundTransitionCard.visibility = View.GONE
+        }
     }
 
     private fun checkDeviceAdminState() {
@@ -1411,8 +1507,8 @@ class MainActivity : AppCompatActivity() {
 
             enrollTelemetryProgressBar.progress = progress
             enrollTelemetryPercent.text = "$progress%"
-            enrollKeystrokeCounter.text = "Keystrokes: ${profile.keystrokeCount} / ${profile.minKeystrokes}"
-            enrollVectorCounter.text = "Vectors: ${profile.vectors.size} / 5"
+            renderEnrollmentRoundState(profile)
+            enrollVectorCounter.text = "Vectors: ${profile.vectors.size} / $MIN_ENROLLMENT_VECTORS"
 
             when (profile.status) {
                 "PENDING" -> {
@@ -1431,8 +1527,8 @@ class MainActivity : AppCompatActivity() {
             enrollmentPercentText.text = "0%"
             enrollTelemetryProgressBar.progress = 0
             enrollTelemetryPercent.text = "0%"
-            enrollKeystrokeCounter.text = "Keystrokes: 0 / 250"
-            enrollVectorCounter.text = "Vectors: 0 / 5"
+            renderEnrollmentRoundState(null)
+            enrollVectorCounter.text = "Vectors: 0 / $MIN_ENROLLMENT_VECTORS"
         }
         renderVerifierCard()
         updateGuideCard(profile)
@@ -1458,7 +1554,14 @@ class MainActivity : AppCompatActivity() {
             guideTagText.setTextColor(ContextCompat.getColor(this, R.color.risk_warn))
             guideTagText.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.risk_warn_bg))
             guideTitleText.text = "Continue your setup"
-            guideDescriptionText.text = "You have recorded ${profile.keystrokeCount} of ${profile.minKeystrokes} keystrokes. Complete the typing challenge to arm the verification engine."
+            guideDescriptionText.text =
+                if (profile.awaitingNextRound) {
+                    "Round ${profile.currentRound} of $ENROLLMENT_ROUNDS complete " +
+                        "(${profile.keystrokeCount} keystrokes). Continue to the next round to calibrate your profile."
+                } else {
+                    "Round ${profile.currentRound} of $ENROLLMENT_ROUNDS • " +
+                        "${profile.keystrokeCount} of $TOTAL_ENROLLMENT_KEYSTROKES keystrokes recorded."
+                }
             guideStepsContainer.visibility = View.GONE
             btnGuideStartEnrollment.text = "Resume Enrollment ($progress%) →"
             guideStatusIcon.setImageResource(R.drawable.ic_arrow_forward)
@@ -1516,6 +1619,9 @@ class MainActivity : AppCompatActivity() {
         keystrokeCount: Int,
         progress: Double,
         status: String,
+        currentRound: Int = 1,
+        roundKeystrokes: Int = keystrokeCount,
+        awaitingNextRound: Boolean = false,
     ) {
         keystrokeCountText.text = "$keystrokeCount"
         val progressInt = progress.toInt().coerceIn(0, 100)
@@ -1526,11 +1632,19 @@ class MainActivity : AppCompatActivity() {
         enrollTelemetryProgressBar.progress = progressInt
         enrollTelemetryPercent.text = "$progressInt%"
         val profile = profileManager.getProfile(DEFAULT_USER_ID)
-        val minKs = profile?.minKeystrokes ?: 250
         val vectorCount = profile?.vectors?.size ?: 0
-        enrollKeystrokeCounter.text = "Keystrokes: $keystrokeCount / $minKs"
-        enrollVectorCounter.text = "Vectors: $vectorCount / 5"
-        enrollRhythmStatus.text = "Capturing rhythm: $keystrokeCount keystrokes collected"
+        enrollVectorCounter.text = "Vectors: $vectorCount / $MIN_ENROLLMENT_VECTORS"
+
+        renderEnrollmentRoundState(
+            profile = profile,
+            roundOverride = currentRound,
+            roundKeystrokesOverride = roundKeystrokes,
+            awaitingOverride = awaitingNextRound,
+        )
+        if (!awaitingNextRound) {
+            val cue = roundCueFor(currentRound)
+            enrollRhythmStatus.text = "Round ${cue.round} of $ENROLLMENT_ROUNDS • ${cue.paceTitle} ($keystrokeCount total keystrokes)"
+        }
 
         if (status == "READY" || status == "ACTIVE") {
             setEnrollmentStep(4)

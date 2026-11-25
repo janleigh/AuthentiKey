@@ -1174,8 +1174,66 @@
                     android:orientation="vertical"
                     android:visibility="gone">
 
+                    <!-- ROUND PACE HEADER CARD -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/enrollRoundHeaderCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:cardBackgroundColor="?attr/colorPrimaryContainer"
+                        app:cardCornerRadius="20dp"
+                        app:cardElevation="0dp"
+                        app:strokeWidth="0dp"
+                        android:layout_marginBottom="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="18dp"
+                            android:paddingVertical="14dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical">
+
+                                <TextView
+                                    android:id="@+id/enrollRoundBadge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="ROUND 1 OF 3"
+                                    android:textColor="?attr/colorOnPrimaryContainer"
+                                    android:textSize="11sp"
+                                    android:fontFamily="sans-serif-bold"
+                                    android:letterSpacing="0.08" />
+
+                                <TextView
+                                    android:id="@+id/enrollRoundPaceTitle"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="end"
+                                    android:text="Normal Pace"
+                                    android:textColor="?attr/colorOnPrimaryContainer"
+                                    android:textSize="13sp"
+                                    android:fontFamily="sans-serif-medium" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/enrollRoundInstruction"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="Type at your usual everyday pace."
+                                android:textColor="?attr/colorOnPrimaryContainer"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
                     <!-- MONKEYTYPE WORD TYPING ARENA -->
                     <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/monkeytypeArenaCard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         app:cardBackgroundColor="?attr/colorSurfaceContainer"
@@ -1280,6 +1338,63 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
+                    <!-- BETWEEN-ROUND TRANSITION CARD -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/enrollRoundTransitionCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainer"
+                        app:cardCornerRadius="24dp"
+                        app:cardElevation="0dp"
+                        app:strokeWidth="0dp"
+                        android:layout_marginBottom="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="22dp">
+
+                            <TextView
+                                android:id="@+id/enrollTransitionTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Round 1 of 3 Complete"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textSize="20sp"
+                                android:fontFamily="sans-serif-bold" />
+
+                            <TextView
+                                android:id="@+id/enrollTransitionNextPace"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Next up: Round 2 • Slightly Faster"
+                                android:textColor="?attr/colorPrimary"
+                                android:textSize="14sp"
+                                android:fontFamily="sans-serif-medium" />
+
+                            <TextView
+                                android:id="@+id/enrollTransitionNextInstruction"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="Type a bit faster, like replying to a quick message."
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:textSize="14sp"
+                                android:lineSpacingExtra="3dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnStartNextRound"
+                                android:layout_width="match_parent"
+                                android:layout_height="52dp"
+                                android:layout_marginTop="18dp"
+                                android:text="Start Round 2"
+                                app:cornerRadius="16dp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
                     <!-- Real-Time Biometric Telemetry Card -->
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
@@ -1344,7 +1459,7 @@
                                     android:id="@+id/enrollKeystrokeCounter"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Keystrokes: 0 / 250"
+                                    android:text="Round 1: 0 / 150"
                                     android:textColor="?attr/colorOnSurface"
                                     android:textSize="13sp"
                                     android:fontFamily="monospace"
