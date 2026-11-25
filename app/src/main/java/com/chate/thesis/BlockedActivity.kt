@@ -15,7 +15,7 @@ class BlockedActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_blocked)
 
-        profileManager = ProfileManager(this, testingMode = true)
+        profileManager = ProfileManager(this)
 
         findViewById<Button>(R.id.unblockButton).setOnClickListener {
             val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager

@@ -311,7 +311,7 @@ class KeystrokeIMEService : InputMethodService() {
         preferences = KeyboardPreferences(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         initSoundFeedback()
-        profileManager = ProfileManager(this, testingMode = true)
+        profileManager = ProfileManager(this)
         riskScorer = RiskScorer()
         securityLogger = SecurityLogger(this)
         verifierPreferences = VerifierPreferences(this)

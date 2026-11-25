@@ -299,7 +299,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        profileManager = ProfileManager(this, testingMode = true)
+        profileManager = ProfileManager(this)
         securityLogger = SecurityLogger(this)
         keyboardPreferences = KeyboardPreferences(this)
         verifierPreferences = VerifierPreferences(this)
