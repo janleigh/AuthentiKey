@@ -49,7 +49,7 @@
     </style>
 
     <!-- AMOLED Dark Mode Pure Black Overlay -->
-    <style name="Theme.Thesis.Amoled">
+    <style name="Theme.Thesis.Amoled" parent="">
         <item name="android:colorBackground">@color/amoled_black</item>
         <item name="android:windowBackground">@color/amoled_black</item>
         <item name="colorSurface">@color/amoled_black</item>
