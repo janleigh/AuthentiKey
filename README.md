@@ -248,14 +248,14 @@ $$
 
 #### Pure-Kotlin Linear Algebra Engine
 
-- **Cold-Start Handling**: When sample size $N < 50$, the system avoids rank deficiency by utilizing a diagonal variance approximation:
+- **Cold-Start Handling**: When sample size $N < 15$, the system avoids rank deficiency by utilizing a diagonal variance approximation:
 
 $$
 \boldsymbol{\Sigma}^{-1} \approx \mathrm{diag}\left(\frac{1}{\sigma_1^2}, \frac{1}{\sigma_2^2}, \dots, \frac{1}{\sigma_d^2}\right)
 $$
 
-- **Full Covariance Inversion**: For $N \ge 50$, the full sample covariance matrix $\boldsymbol{\Sigma}$ is inverted via **Gauss-Jordan elimination with partial pivoting**.
-- **Tikhonov Regularization Fallback**: If $\boldsymbol{\Sigma}$ is ill-conditioned or near-singular, a regularization ridge is applied: $\boldsymbol{\Sigma}_{\text{reg}} = \boldsymbol{\Sigma} + 10^{-6} \mathbf{I}$.
+- **Shrinkage-Regularized Full Covariance Inversion**: For $N \ge 15$ (including standard 3-round enrollments of ~22–24 vectors), the sample covariance matrix $\boldsymbol{\Sigma}$ is regularized via diagonal shrinkage ($\boldsymbol{\Sigma}_{\text{reg}} = (1 - \alpha)\boldsymbol{\Sigma} + \alpha\,\mathrm{diag}(\boldsymbol{\Sigma}) + \epsilon\mathbf{I}$ with $\alpha = 0.15, \epsilon = 10^{-4}$) and inverted via **Gauss-Jordan elimination with partial pivoting**. This preserves dwell/flight/IKI correlations to keep False Acceptance Rate (FAR) low while preventing singularity from collinear timing features.
+- **Ill-Conditioned Fallback**: If $\boldsymbol{\Sigma}_{\text{reg}}$ still cannot be inverted, the normalizer falls back cleanly to the diagonal variance approximation.
 - **Normalized Mahalanobis Score**: Scales the raw distance relative to the distribution boundary:
 
 $$
@@ -477,9 +477,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ### Step 2: Guided Typing Calibration
 1. Navigate to the **Biometric Enrollment** tab.
 2. Follow the 4-step onboarding wizard:
-   - Type the guided pangram prompts (e.g., *"The quick brown fox jumps over the lazy dog."*).
-   - Enter at least **250 keystrokes** (testing mode) or **500 keystrokes** (production mode).
-3. Once calibration concludes, the application automatically fits the OCSVM model and Mahalanobis covariance matrices, transitioning status to **READY**.
+   - Complete **3 natural-pace typing rounds** of **150 keystrokes each** (**450 keystrokes total**, ~22–24 feature vectors) in the Monkeytype-style word arena, with a resumable checkpoint between rounds so the IME buffer resets cleanly.
+3. Once Round 3 concludes, the application automatically fits the OCSVM model and shrinkage-regularized Mahalanobis covariance matrix on all pooled vectors, transitioning status to **READY**.
 
 ### Step 3: Continuous Monitoring & Sandbox Testing
 1. Navigate to the **Biometric Monitor** tab.

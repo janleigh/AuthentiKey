@@ -83,9 +83,9 @@ class EnrollmentRoundStateTest {
 
     @Test
     fun roundCuesCoverAllThreeRoundsAndClampOutOfRange() {
-        assertEquals("Normal Pace", roundCueFor(1).paceTitle)
-        assertEquals("Slightly Faster", roundCueFor(2).paceTitle)
-        assertEquals("Slightly Slower", roundCueFor(3).paceTitle)
+        assertEquals("Natural Typing", roundCueFor(1).paceTitle)
+        assertEquals("Natural Typing", roundCueFor(2).paceTitle)
+        assertEquals("Final Calibration", roundCueFor(3).paceTitle)
         assertEquals(roundCueFor(1), roundCueFor(0))
         assertEquals(roundCueFor(3), roundCueFor(99))
     }

@@ -24,20 +24,20 @@ fun roundCueFor(round: Int): EnrollmentRoundCue {
         1 ->
             EnrollmentRoundCue(
                 round = 1,
-                paceTitle = "Normal Pace",
-                instruction = "Type at your usual everyday pace.",
+                paceTitle = "Natural Typing",
+                instruction = "Type at your normal everyday pace.",
             )
         2 ->
             EnrollmentRoundCue(
                 round = 2,
-                paceTitle = "Slightly Faster",
-                instruction = "Type a bit faster, like replying to a quick message.",
+                paceTitle = "Natural Typing",
+                instruction = "Take a brief pause if needed, then type naturally again.",
             )
         else ->
             EnrollmentRoundCue(
                 round = 3,
-                paceTitle = "Slightly Slower",
-                instruction = "Type a bit slower, like typing carefully.",
+                paceTitle = "Final Calibration",
+                instruction = "One last natural typing round to lock in your rhythm.",
             )
     }
 }

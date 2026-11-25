@@ -7,10 +7,19 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Minimum number of samples required to compute a full covariance matrix.
+ * Minimum number of samples required to compute a regularized full covariance matrix.
  * Below this threshold, a diagonal (variance-only) approximation is used.
  */
-const val MIN_SAMPLES_FOR_COVARIANCE = 50
+const val MIN_SAMPLES_FOR_COVARIANCE = 15
+
+/**
+ * Diagonal shrinkage weight (α) applied to the sample covariance matrix:
+ * Σ_reg = (1 - α) * Σ + α * diag(Σ) + ε * I.
+ * Preserves feature correlations (dwell/flight/IKI ratios) while keeping inversion
+ * well-conditioned for small enrollment samples (~15–30 vectors in 6D).
+ */
+const val COVARIANCE_SHRINKAGE_ALPHA = 0.15
+const val COVARIANCE_RIDGE_EPSILON = 1e-4
 
 /**
  * MahalanobisNormalizer — computes Mahalanobis distance from a fitted distribution.
@@ -65,18 +74,32 @@ class MahalanobisNormalizer {
             covInv = matDiag(DoubleArray(d) { 1.0 / variances[it] })
             coldStart = true
         } else {
-            // Full covariance path (sample covariance, ddof=1)
+            // Shrinkage-regularized full covariance path (sample covariance, ddof=1)
             val cov = matCovariance(x, mean!!)
+            val alpha = COVARIANCE_SHRINKAGE_ALPHA
+            val shrunk =
+                Array(d) { i ->
+                    DoubleArray(d) { j ->
+                        if (i == j) {
+                            cov[i][i] + COVARIANCE_RIDGE_EPSILON
+                        } else {
+                            (1.0 - alpha) * cov[i][j]
+                        }
+                    }
+                }
             covInv =
                 try {
-                    val inv = matInverse(cov)
+                    val inv = matInverse(shrunk)
                     coldStart = false
                     inv
                 } catch (_: Exception) {
-                    // Regularisation fallback: cov + 1e-6 * I
-                    val reg = Array(d) { i -> DoubleArray(d) { j -> cov[i][j] + if (i == j) 1e-6 else 0.0 } }
+                    // Fallback to diagonal approximation if matrix remains ill-conditioned
+                    val variances = matVariance(x, mean!!)
+                    for (i in variances.indices) {
+                        if (variances[i] < 1e-9) variances[i] = 1.0
+                    }
                     coldStart = true
-                    matInverse(reg)
+                    matDiag(DoubleArray(d) { 1.0 / variances[it] })
                 }
         }
 
