@@ -56,6 +56,9 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.Random
 
 class MainActivity : AppCompatActivity() {
@@ -188,12 +191,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settingsDelayLabel: TextView
     private lateinit var sliderLongPressDelay: Slider
     private lateinit var switchKeyHints: SwitchMaterial
+    private lateinit var switchNumberRow: SwitchMaterial
+    private lateinit var switchTouchSensitivity: SwitchMaterial
     private lateinit var switchVibration: SwitchMaterial
     private lateinit var layoutVibrationStrength: View
     private lateinit var settingsVibrationLabel: TextView
     private lateinit var sliderVibrationDuration: Slider
     private lateinit var switchSound: SwitchMaterial
     private lateinit var keyboardPreferences: KeyboardPreferences
+    private lateinit var privacyConsentPreferences: PrivacyConsentPreferences
+    private lateinit var tvPrivacyConsentStatus: TextView
+    private lateinit var btnViewPrivacyAgreement: MaterialButton
 
     // Enhanced Theming & IME Settings UI
     private lateinit var themeModeToggleGroup: MaterialButtonToggleGroup
@@ -308,6 +316,7 @@ class MainActivity : AppCompatActivity() {
         securityLogger = SecurityLogger(this)
         keyboardPreferences = KeyboardPreferences(this)
         verifierPreferences = VerifierPreferences(this)
+        privacyConsentPreferences = PrivacyConsentPreferences(this)
 
         initViews()
         setupNavigation(savedInstanceState)
@@ -323,6 +332,11 @@ class MainActivity : AppCompatActivity() {
         checkKeyboardState()
         checkDeviceAdminState()
         updateRecentActivityTimeline()
+        updatePrivacyConsentStatusUI()
+
+        if (!privacyConsentPreferences.hasAcceptedConsent()) {
+            showPrivacyAgreementDialog(isMandatory = true)
+        }
     }
 
     override fun onResume() {
@@ -476,11 +490,15 @@ class MainActivity : AppCompatActivity() {
         settingsDelayLabel = findViewById(R.id.settingsDelayLabel)
         sliderLongPressDelay = findViewById(R.id.sliderLongPressDelay)
         switchKeyHints = findViewById(R.id.switchKeyHints)
+        switchNumberRow = findViewById(R.id.switchNumberRow)
+        switchTouchSensitivity = findViewById(R.id.switchTouchSensitivity)
         switchVibration = findViewById(R.id.switchVibration)
         layoutVibrationStrength = findViewById(R.id.layoutVibrationStrength)
         settingsVibrationLabel = findViewById(R.id.settingsVibrationLabel)
         sliderVibrationDuration = findViewById(R.id.sliderVibrationDuration)
         switchSound = findViewById(R.id.switchSound)
+        tvPrivacyConsentStatus = findViewById(R.id.tvPrivacyConsentStatus)
+        btnViewPrivacyAgreement = findViewById(R.id.btnViewPrivacyAgreement)
 
         themeModeToggleGroup = findViewById(R.id.themeModeToggleGroup)
         btnThemeAuto = findViewById(R.id.btnThemeAuto)
@@ -764,28 +782,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnSettingsHeightCompact.setOnClickListener {
-            keyboardPreferences.heightDp = 210
-            updateHeightUI(210)
+            keyboardPreferences.heightDp = 240
+            updateHeightUI(240)
             notifyChange()
         }
         btnSettingsHeightShort.setOnClickListener {
-            keyboardPreferences.heightDp = 245
-            updateHeightUI(245)
-            notifyChange()
-        }
-        btnSettingsHeightNormal.setOnClickListener {
             keyboardPreferences.heightDp = 280
             updateHeightUI(280)
             notifyChange()
         }
-        btnSettingsHeightTall.setOnClickListener {
+        btnSettingsHeightNormal.setOnClickListener {
             keyboardPreferences.heightDp = 320
             updateHeightUI(320)
             notifyChange()
         }
-        btnSettingsHeightXtall.setOnClickListener {
+        btnSettingsHeightTall.setOnClickListener {
             keyboardPreferences.heightDp = 360
             updateHeightUI(360)
+            notifyChange()
+        }
+        btnSettingsHeightXtall.setOnClickListener {
+            keyboardPreferences.heightDp = 400
+            updateHeightUI(400)
             notifyChange()
         }
 
@@ -812,6 +830,20 @@ class MainActivity : AppCompatActivity() {
         switchKeyHints.setOnCheckedChangeListener { _, isChecked ->
             keyboardPreferences.showKeyHints = isChecked
             notifyChange()
+        }
+
+        switchNumberRow.setOnCheckedChangeListener { _, isChecked ->
+            keyboardPreferences.showNumberRow = isChecked
+            notifyChange()
+        }
+
+        switchTouchSensitivity.setOnCheckedChangeListener { _, isChecked ->
+            keyboardPreferences.isHighTouchSensitivityEnabled = isChecked
+            notifyChange()
+        }
+
+        btnViewPrivacyAgreement.setOnClickListener {
+            showPrivacyAgreementDialog(isMandatory = false)
         }
 
         switchVibration.setOnCheckedChangeListener { _, isChecked ->
@@ -886,12 +918,78 @@ class MainActivity : AppCompatActivity() {
         sliderLongPressDelay.value = snapToSlider(sliderLongPressDelay, delay.toFloat())
 
         switchKeyHints.isChecked = keyboardPreferences.showKeyHints
+        switchNumberRow.isChecked = keyboardPreferences.showNumberRow
+        switchTouchSensitivity.isChecked = keyboardPreferences.isHighTouchSensitivityEnabled
         switchVibration.isChecked = keyboardPreferences.isVibrationEnabled
         layoutVibrationStrength.visibility = if (keyboardPreferences.isVibrationEnabled) View.VISIBLE else View.GONE
         val vibDuration = keyboardPreferences.vibrationDurationMs
         settingsVibrationLabel.text = "$vibDuration ms"
         sliderVibrationDuration.value = snapToSlider(sliderVibrationDuration, vibDuration.toFloat())
         switchSound.isChecked = keyboardPreferences.isSoundEnabled
+    }
+
+    private fun updatePrivacyConsentStatusUI() {
+        if (!::tvPrivacyConsentStatus.isInitialized) return
+        if (privacyConsentPreferences.hasAcceptedConsent()) {
+            val ts = privacyConsentPreferences.getAcceptedTimestamp()
+            val formattedDate =
+                if (ts > 0L) {
+                    SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(ts))
+                } else {
+                    "Accepted"
+                }
+            tvPrivacyConsentStatus.text = "Accepted ($formattedDate) • Timing-only on-device processing"
+        } else {
+            tvPrivacyConsentStatus.text = "Pending acceptance • Required for biometric verification"
+        }
+    }
+
+    private fun showPrivacyAgreementDialog(isMandatory: Boolean) {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_privacy_agreement, null)
+        val cbAgree = dialogView.findViewById<com.google.android.material.checkbox.MaterialCheckBox>(R.id.cbPrivacyAgree)
+        val btnDecline = dialogView.findViewById<MaterialButton>(R.id.btnPrivacyDecline)
+        val btnAccept = dialogView.findViewById<MaterialButton>(R.id.btnPrivacyAccept)
+
+        val dialog =
+            MaterialAlertDialogBuilder(this)
+                .setView(dialogView)
+                .setCancelable(!isMandatory)
+                .create()
+
+        if (!isMandatory && privacyConsentPreferences.hasAcceptedConsent()) {
+            cbAgree.isChecked = true
+            cbAgree.isEnabled = false
+            btnAccept.isEnabled = true
+            btnAccept.text = "Close"
+            btnDecline.visibility = View.GONE
+            btnAccept.setOnClickListener { dialog.dismiss() }
+        } else {
+            btnAccept.isEnabled = cbAgree.isChecked
+            cbAgree.setOnCheckedChangeListener { _, isChecked ->
+                btnAccept.isEnabled = isChecked
+            }
+            btnAccept.setOnClickListener {
+                privacyConsentPreferences.acceptConsent()
+                updatePrivacyConsentStatusUI()
+                dialog.dismiss()
+                Toast.makeText(this, "Data Privacy Agreement accepted.", Toast.LENGTH_SHORT).show()
+            }
+            btnDecline.setOnClickListener {
+                if (isMandatory) {
+                    Toast.makeText(
+                        this,
+                        "You must accept the Data Privacy Agreement to use AuthentiKey.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    dialog.dismiss()
+                    finishAffinity()
+                } else {
+                    dialog.dismiss()
+                }
+            }
+        }
+
+        dialog.show()
     }
 
     private fun setupOnboardingFlow() {

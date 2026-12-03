@@ -219,9 +219,9 @@ class ExampleUnitTest {
 
     @Test
     fun testKeyboardPreferencesConstants() {
-        assertEquals(280, KeyboardPreferences.DEFAULT_HEIGHT_DP)
-        assertEquals(190, KeyboardPreferences.MIN_HEIGHT_DP)
-        assertEquals(420, KeyboardPreferences.MAX_HEIGHT_DP)
+        assertEquals(320, KeyboardPreferences.DEFAULT_HEIGHT_DP)
+        assertEquals(220, KeyboardPreferences.MIN_HEIGHT_DP)
+        assertEquals(460, KeyboardPreferences.MAX_HEIGHT_DP)
         assertEquals("VARIANTS", KeyboardPreferences.MODE_VARIANTS)
         assertEquals("RAPID_FIRE", KeyboardPreferences.MODE_RAPID_FIRE)
         assertEquals(350L, KeyboardPreferences.DEFAULT_LONG_PRESS_DELAY)
@@ -231,5 +231,7 @@ class ExampleUnitTest {
         assertEquals(10L, KeyboardPreferences.MIN_VIBRATION_DURATION)
         assertEquals(80L, KeyboardPreferences.MAX_VIBRATION_DURATION)
         assertTrue(KeyboardPreferences.DEFAULT_SOUND_ENABLED)
+        assertTrue(KeyboardPreferences.DEFAULT_SHOW_NUMBER_ROW)
+        assertTrue(KeyboardPreferences.DEFAULT_HIGH_TOUCH_SENSITIVITY)
     }
 }

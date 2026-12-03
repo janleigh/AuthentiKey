@@ -1990,7 +1990,7 @@
                         <!-- Presets row -->
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="36dp"
+                            android:layout_height="48dp"
                             android:orientation="horizontal"
                             android:gravity="center_vertical"
                             android:layout_marginBottom="12dp">
@@ -2002,9 +2002,9 @@
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
                                 android:padding="0dp"
-                                android:text="210"
+                                android:text="240"
                                 android:textSize="12sp"
-                                app:cornerRadius="18dp"
+                                app:cornerRadius="24dp"
                                 android:layout_marginEnd="4dp" />
 
                             <com.google.android.material.button.MaterialButton
@@ -2014,9 +2014,9 @@
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
                                 android:padding="0dp"
-                                android:text="245"
+                                android:text="280"
                                 android:textSize="12sp"
-                                app:cornerRadius="18dp"
+                                app:cornerRadius="24dp"
                                 android:layout_marginEnd="4dp" />
 
                             <com.google.android.material.button.MaterialButton
@@ -2026,9 +2026,9 @@
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
                                 android:padding="0dp"
-                                android:text="280"
+                                android:text="320"
                                 android:textSize="12sp"
-                                app:cornerRadius="18dp"
+                                app:cornerRadius="24dp"
                                 android:layout_marginEnd="4dp" />
 
                             <com.google.android.material.button.MaterialButton
@@ -2038,9 +2038,9 @@
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
                                 android:padding="0dp"
-                                android:text="320"
+                                android:text="360"
                                 android:textSize="12sp"
-                                app:cornerRadius="18dp"
+                                app:cornerRadius="24dp"
                                 android:layout_marginEnd="4dp" />
 
                             <com.google.android.material.button.MaterialButton
@@ -2050,9 +2050,9 @@
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
                                 android:padding="0dp"
-                                android:text="360"
+                                android:text="400"
                                 android:textSize="12sp"
-                                app:cornerRadius="18dp" />
+                                app:cornerRadius="24dp" />
                         </LinearLayout>
 
                         <!-- Slider -->
@@ -2060,10 +2060,10 @@
                             android:id="@+id/sliderKeyboardHeight"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:valueFrom="190.0"
-                            android:valueTo="400.0"
+                            android:valueFrom="220.0"
+                            android:valueTo="460.0"
                             android:stepSize="1.0"
-                            android:value="280.0"
+                            android:value="320.0"
                             android:layout_marginBottom="16dp" />
 
                         <View
@@ -2195,6 +2195,92 @@
 
                             <com.google.android.material.switchmaterial.SwitchMaterial
                                 android:id="@+id/switchKeyHints"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="?attr/colorOutlineVariant"
+                            android:layout_marginTop="16dp"
+                            android:layout_marginBottom="16dp" />
+
+                        <!-- Dedicated Number Row Toggle -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Dedicated Number Row"
+                                    android:textColor="?attr/colorOnSurface"
+                                    android:textSize="15sp"
+                                    android:fontFamily="sans-serif-medium" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Show a permanent 1–0 numeric row above letter keys."
+                                    android:textColor="?attr/colorOnSurfaceVariant"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchNumberRow"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="?attr/colorOutlineVariant"
+                            android:layout_marginTop="16dp"
+                            android:layout_marginBottom="16dp" />
+
+                        <!-- High Touch Sensitivity Toggle -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="High Touch Sensitivity"
+                                    android:textColor="?attr/colorOnSurface"
+                                    android:textSize="15sp"
+                                    android:fontFamily="sans-serif-medium" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Eliminate key dead zones and increase edge tap tolerance."
+                                    android:textColor="?attr/colorOnSurfaceVariant"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchTouchSensitivity"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:checked="true" />
@@ -2702,6 +2788,50 @@
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
                             android:text="Switch to Another Keyboard (Gboard)"
+                            app:cornerRadius="24dp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Data Privacy Agreement & Terms Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="?attr/colorSurfaceContainer"
+                    app:cardCornerRadius="24dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp"
+                    android:layout_marginBottom="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Data Privacy &amp; Terms of Usage"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="16sp"
+                            android:fontFamily="sans-serif-medium" />
+
+                        <TextView
+                            android:id="@+id/tvPrivacyConsentStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Agreement accepted • Timing-only on-device processing"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="13sp"
+                            android:layout_marginTop="4dp"
+                            android:layout_marginBottom="14dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnViewPrivacyAgreement"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:text="View Data Privacy Agreement &amp; Terms"
                             app:cornerRadius="24dp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>

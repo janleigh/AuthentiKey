@@ -16,10 +16,12 @@ class KeyboardPreferences(context: Context) {
         const val KEY_VIBRATION_ENABLED = "vibration_enabled"
         const val KEY_VIBRATION_DURATION = "vibration_duration_ms"
         const val KEY_SOUND_ENABLED = "sound_enabled"
+        const val KEY_SHOW_NUMBER_ROW = "show_number_row"
+        const val KEY_HIGH_TOUCH_SENSITIVITY = "high_touch_sensitivity"
 
-        const val DEFAULT_HEIGHT_DP = 280
-        const val MIN_HEIGHT_DP = 190
-        const val MAX_HEIGHT_DP = 420
+        const val DEFAULT_HEIGHT_DP = 320
+        const val MIN_HEIGHT_DP = 220
+        const val MAX_HEIGHT_DP = 460
 
         const val MODE_VARIANTS = "VARIANTS"
         const val MODE_RAPID_FIRE = "RAPID_FIRE"
@@ -31,6 +33,8 @@ class KeyboardPreferences(context: Context) {
         const val MIN_VIBRATION_DURATION = 10L
         const val MAX_VIBRATION_DURATION = 80L
         const val DEFAULT_SOUND_ENABLED = true
+        const val DEFAULT_SHOW_NUMBER_ROW = true
+        const val DEFAULT_HIGH_TOUCH_SENSITIVITY = true
 
         const val ACTION_SETTINGS_CHANGED = "com.chate.thesis.KEYBOARD_SETTINGS_CHANGED"
     }
@@ -70,4 +74,12 @@ class KeyboardPreferences(context: Context) {
     var isSoundEnabled: Boolean
         get() = prefs.getBoolean(KEY_SOUND_ENABLED, DEFAULT_SOUND_ENABLED)
         set(value) = prefs.edit().putBoolean(KEY_SOUND_ENABLED, value).apply()
+
+    var showNumberRow: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_NUMBER_ROW, DEFAULT_SHOW_NUMBER_ROW)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_NUMBER_ROW, value).apply()
+
+    var isHighTouchSensitivityEnabled: Boolean
+        get() = prefs.getBoolean(KEY_HIGH_TOUCH_SENSITIVITY, DEFAULT_HIGH_TOUCH_SENSITIVITY)
+        set(value) = prefs.edit().putBoolean(KEY_HIGH_TOUCH_SENSITIVITY, value).apply()
 }

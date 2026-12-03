@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
@@ -233,6 +234,21 @@ class KeystrokeIMEService : InputMethodService() {
             }
         }
 
+    // Map of dedicated numeric row button IDs to key codes and labels
+    private val numberKeyMap =
+        mapOf(
+            R.id.key_1 to Pair(KeyEvent.KEYCODE_1, "1"),
+            R.id.key_2 to Pair(KeyEvent.KEYCODE_2, "2"),
+            R.id.key_3 to Pair(KeyEvent.KEYCODE_3, "3"),
+            R.id.key_4 to Pair(KeyEvent.KEYCODE_4, "4"),
+            R.id.key_5 to Pair(KeyEvent.KEYCODE_5, "5"),
+            R.id.key_6 to Pair(KeyEvent.KEYCODE_6, "6"),
+            R.id.key_7 to Pair(KeyEvent.KEYCODE_7, "7"),
+            R.id.key_8 to Pair(KeyEvent.KEYCODE_8, "8"),
+            R.id.key_9 to Pair(KeyEvent.KEYCODE_9, "9"),
+            R.id.key_0 to Pair(KeyEvent.KEYCODE_0, "0"),
+        )
+
     // Map of button IDs to key codes and labels
     private val keyMap =
         mapOf(
@@ -393,6 +409,16 @@ class KeystrokeIMEService : InputMethodService() {
         setupResizeControls()
         setupModeToggle()
 
+        // Wire up dedicated numeric row keys (1..0)
+        numberKeyMap.forEach { (buttonId, keyData) ->
+            val button = keyboardView.findViewById<TextView>(buttonId)
+            button?.isHapticFeedbackEnabled = true
+            button?.setOnTouchListener { v, event ->
+                handleKeyWithVariantsTouch(v, event, keyData.first, keyData.second)
+                true
+            }
+        }
+
         // Wire up all letter keys with touch listener
         keyMap.keys.forEach { buttonId ->
             val button = keyboardView.findViewById<TextView>(buttonId)
@@ -402,6 +428,29 @@ class KeystrokeIMEService : InputMethodService() {
                 true
             }
         }
+
+        // Expand Row 2 outer edge touch targets by forwarding spacer touches to 'a' and 'l'
+        keyboardView.findViewById<View>(R.id.spacer_row2_left)?.setOnTouchListener { _, event ->
+            val keyA = keyboardView.findViewById<TextView>(R.id.key_a)
+            if (keyA != null) {
+                handleKeyTouch(keyA, event, R.id.key_a)
+                true
+            } else {
+                false
+            }
+        }
+        keyboardView.findViewById<View>(R.id.spacer_row2_right)?.setOnTouchListener { _, event ->
+            val keyL = keyboardView.findViewById<TextView>(R.id.key_l)
+            if (keyL != null) {
+                handleKeyTouch(keyL, event, R.id.key_l)
+                true
+            } else {
+                false
+            }
+        }
+
+        // High touch sensitivity: route any stray taps in container padding to the nearest visible key
+        setupNearestKeyFallback()
 
         // Space bar
         keyboardView.findViewById<TextView>(R.id.key_space)?.let { keySpace ->
@@ -639,11 +688,11 @@ class KeystrokeIMEService : InputMethodService() {
         }
 
         // Preset buttons
-        keyboardView.findViewById<View>(R.id.btn_size_compact)?.setOnClickListener { setKeyboardHeightDp(210) }
-        keyboardView.findViewById<View>(R.id.btn_size_short)?.setOnClickListener { setKeyboardHeightDp(245) }
-        keyboardView.findViewById<View>(R.id.btn_size_normal)?.setOnClickListener { setKeyboardHeightDp(280) }
-        keyboardView.findViewById<View>(R.id.btn_size_tall)?.setOnClickListener { setKeyboardHeightDp(320) }
-        keyboardView.findViewById<View>(R.id.btn_size_xtall)?.setOnClickListener { setKeyboardHeightDp(360) }
+        keyboardView.findViewById<View>(R.id.btn_size_compact)?.setOnClickListener { setKeyboardHeightDp(240) }
+        keyboardView.findViewById<View>(R.id.btn_size_short)?.setOnClickListener { setKeyboardHeightDp(280) }
+        keyboardView.findViewById<View>(R.id.btn_size_normal)?.setOnClickListener { setKeyboardHeightDp(320) }
+        keyboardView.findViewById<View>(R.id.btn_size_tall)?.setOnClickListener { setKeyboardHeightDp(360) }
+        keyboardView.findViewById<View>(R.id.btn_size_xtall)?.setOnClickListener { setKeyboardHeightDp(400) }
 
         // Interactive touch-drag handle
         var dragStartY = 0f
@@ -733,11 +782,11 @@ class KeystrokeIMEService : InputMethodService() {
         if (!::keyboardView.isInitialized) return
         val presets =
             mapOf(
-                R.id.btn_size_compact to 210,
-                R.id.btn_size_short to 245,
-                R.id.btn_size_normal to 280,
-                R.id.btn_size_tall to 320,
-                R.id.btn_size_xtall to 360,
+                R.id.btn_size_compact to 240,
+                R.id.btn_size_short to 280,
+                R.id.btn_size_normal to 320,
+                R.id.btn_size_tall to 360,
+                R.id.btn_size_xtall to 400,
             )
         val activeTextColor = currentOnPrimaryColor
         val defaultTextColor = currentKeyTextColor
@@ -787,8 +836,61 @@ class KeystrokeIMEService : InputMethodService() {
         }
     }
 
+    private fun setupNearestKeyFallback() {
+        var delegatedKey: TextView? = null
+        keyboardRowsContainer.setOnTouchListener { _, event ->
+            if (!preferences.isHighTouchSensitivityEnabled) return@setOnTouchListener false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    delegatedKey = findNearestKeyView(event.rawX, event.rawY)
+                    delegatedKey?.dispatchTouchEvent(event) ?: false
+                }
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val target = delegatedKey ?: return@setOnTouchListener false
+                    val handled = target.dispatchTouchEvent(event)
+                    if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
+                        delegatedKey = null
+                    }
+                    handled
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun findNearestKeyView(
+        rawX: Float,
+        rawY: Float,
+    ): TextView? {
+        var nearest: TextView? = null
+        var minDistSq = Float.MAX_VALUE
+        val loc = IntArray(2)
+        for (rowIdx in 0 until keyboardRowsContainer.childCount) {
+            val row = keyboardRowsContainer.getChildAt(rowIdx) as? ViewGroup ?: continue
+            if (row.visibility != View.VISIBLE) continue
+            for (colIdx in 0 until row.childCount) {
+                val child = row.getChildAt(colIdx) as? TextView ?: continue
+                if (child.visibility != View.VISIBLE) continue
+                child.getLocationOnScreen(loc)
+                val cx = loc[0] + child.width / 2f
+                val cy = loc[1] + child.height / 2f
+                val dx = rawX - cx
+                val dy = rawY - cy
+                val distSq = dx * dx + dy * dy
+                if (distSq < minDistSq) {
+                    minDistSq = distSq
+                    nearest = child
+                }
+            }
+        }
+        return nearest
+    }
+
     private fun applyKeyboardPreferences() {
         if (!::keyboardRowsContainer.isInitialized) return
+
+        // Toggle dedicated numeric row above letter rows (hidden in symbols mode to avoid duplicate 1–0 row)
+        updateNumberRowVisibility(keyboardView)
 
         val density = resources.displayMetrics.density
         val savedHeightDp = preferences.heightDp
@@ -1151,7 +1253,8 @@ class KeystrokeIMEService : InputMethodService() {
                 } else if (!isLongPressActive) {
                     val dx = abs(event.x - initialTouchX)
                     val dy = abs(event.y - initialTouchY)
-                    if (dx > touchSlop * 2 || dy > touchSlop * 2) {
+                    val slopMultiplier = if (preferences.isHighTouchSensitivityEnabled) 3.5f else 2f
+                    if (dx > touchSlop * slopMultiplier || dy > touchSlop * slopMultiplier) {
                         cancelAllRunnables()
                         hideKeyPreview()
                     }
@@ -1308,8 +1411,8 @@ class KeystrokeIMEService : InputMethodService() {
         variantsPopupCard.removeAllViews()
 
         val density = resources.displayMetrics.density
-        val itemMinWidth = (38 * density).toInt()
-        val itemHeight = (46 * density).toInt()
+        val itemMinWidth = (48 * density).toInt()
+        val itemHeight = (48 * density).toInt()
 
         // Build variant item views
         val tvContext = if (::themedContext.isInitialized) themedContext else this
@@ -1508,7 +1611,14 @@ class KeystrokeIMEService : InputMethodService() {
         updateKeyboardLabels(view)
     }
 
+    private fun updateNumberRowVisibility(view: View) {
+        val showRow = preferences.showNumberRow && !isSymbols
+        view.findViewById<View>(R.id.row_numbers)?.visibility =
+            if (showRow) View.VISIBLE else View.GONE
+    }
+
     private fun updateKeyboardLabels(view: View) {
+        updateNumberRowVisibility(view)
         val currentMap =
             when {
                 !isSymbols -> keyMap
@@ -1944,6 +2054,12 @@ class KeystrokeIMEService : InputMethodService() {
                 borderColor = Color.parseColor("#1D2024"),
             )
 
+        numberKeyMap.keys.forEach { buttonId ->
+            keyboardView.findViewById<TextView>(buttonId)?.apply {
+                background = normalAmoledDrawable.constantState?.newDrawable()?.mutate() ?: normalAmoledDrawable
+                setTextColor(Color.WHITE)
+            }
+        }
         keyMap.keys.forEach { buttonId ->
             keyboardView.findViewById<TextView>(buttonId)?.apply {
                 background = normalAmoledDrawable.constantState?.newDrawable()?.mutate() ?: normalAmoledDrawable
@@ -2036,7 +2152,7 @@ class KeystrokeIMEService : InputMethodService() {
                 Color.green(primaryColor),
                 Color.blue(primaryColor),
             )
-        return RippleDrawable(ColorStateList.valueOf(rippleColor), stateList, null)
+        return wrapWithKeyTouchInsets(RippleDrawable(ColorStateList.valueOf(rippleColor), stateList, null))
     }
 
     private fun createSpecialKeyDrawable(
@@ -2097,7 +2213,7 @@ class KeystrokeIMEService : InputMethodService() {
                 Color.green(currentPrimaryColor),
                 Color.blue(currentPrimaryColor),
             )
-        return RippleDrawable(ColorStateList.valueOf(rippleColor), stateList, null)
+        return wrapWithKeyTouchInsets(RippleDrawable(ColorStateList.valueOf(rippleColor), stateList, null))
     }
 
     private fun createKeyDrawable(
@@ -2157,7 +2273,14 @@ class KeystrokeIMEService : InputMethodService() {
                 (Color.green(normalColor) + 50).coerceAtMost(255),
                 (Color.blue(normalColor) + 50).coerceAtMost(255),
             )
-        return RippleDrawable(ColorStateList.valueOf(rippleColor), stateList, null)
+        return wrapWithKeyTouchInsets(RippleDrawable(ColorStateList.valueOf(rippleColor), stateList, null))
+    }
+
+    private fun wrapWithKeyTouchInsets(drawable: Drawable): Drawable {
+        val density = resources.displayMetrics.density
+        val insetH = (2f * density).toInt().coerceAtLeast(1)
+        val insetV = (2.5f * density).toInt().coerceAtLeast(1)
+        return InsetDrawable(drawable, insetH, insetV, insetH, insetV)
     }
 
     private fun createRoundedDrawable(

@@ -8,14 +8,17 @@
         <item name="android:textColor">@color/key_text</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:includeFontPadding">false</item>
-        <item name="android:layout_marginHorizontal">2.5dp</item>
-        <item name="android:layout_marginVertical">3dp</item>
         <item name="android:layout_weight">1</item>
     </style>
 
     <style name="KeyStyle.Normal" parent="KeyStyle">
         <item name="android:background">@drawable/key_background</item>
         <item name="android:textAllCaps">false</item>
+    </style>
+
+    <style name="KeyStyle.Number" parent="KeyStyle.Normal">
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="KeyStyle.Special" parent="KeyStyle">
@@ -42,6 +45,8 @@
     <style name="ResizePresetButton">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">match_parent</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
         <item name="android:gravity">center</item>
         <item name="android:paddingHorizontal">9dp</item>
         <item name="android:textSize">11sp</item>
