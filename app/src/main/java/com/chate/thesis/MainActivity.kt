@@ -1652,7 +1652,9 @@ class MainActivity : AppCompatActivity() {
             guideTagText.setTextColor(ContextCompat.getColor(this, R.color.md_theme_primary))
             guideTagText.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.md_theme_primaryContainer))
             guideTitleText.text = "Are you new here?"
-            guideDescriptionText.text = "Follow our 3-step setup to enable the keyboard, calibrate your unique typing rhythm, and activate continuous verification."
+            guideDescriptionText.text =
+                "Follow our 3-step setup to enable the keyboard, calibrate your unique typing rhythm, " +
+                "and activate continuous verification."
             guideStepsContainer.visibility = View.VISIBLE
             btnGuideStartEnrollment.text = "Start Setup & Enrollment →"
             guideStatusIcon.setImageResource(R.drawable.ic_arrow_forward)
@@ -1680,7 +1682,9 @@ class MainActivity : AppCompatActivity() {
             guideTagText.setTextColor(ContextCompat.getColor(this, R.color.risk_allow))
             guideTagText.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.risk_allow_bg))
             guideTitleText.text = "Biometric Profile Calibrated"
-            guideDescriptionText.text = "Your typing rhythm profile is calibrated and active. Live continuous verification is ready to monitor typing rhythm anomalies."
+            guideDescriptionText.text =
+                "Your typing rhythm profile is calibrated and active. " +
+                "Live continuous verification is ready to monitor typing rhythm anomalies."
             guideStepsContainer.visibility = View.GONE
             btnGuideStartEnrollment.text = "Review or Recalibrate Profile →"
             guideStatusIcon.setImageResource(R.drawable.ic_check_circle)

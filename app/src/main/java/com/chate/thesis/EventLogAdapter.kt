@@ -40,11 +40,12 @@ class EventLogAdapter(private var logs: List<LogEntry>) : RecyclerView.Adapter<E
         val rawAction = log.action ?: "LOG"
         val normalizedAction = Action.normalize(rawAction)
 
-        val displayBadge = when (normalizedAction) {
-            "STEP_UP_AUTH" -> "STEP_UP"
-            "BLOCK_SESSION" -> "BLOCK"
-            else -> normalizedAction
-        }
+        val displayBadge =
+            when (normalizedAction) {
+                "STEP_UP_AUTH" -> "STEP_UP"
+                "BLOCK_SESSION" -> "BLOCK"
+                else -> normalizedAction
+            }
         holder.logActionBadge.text = displayBadge
 
         val (textColor, bgColor) =

@@ -25,7 +25,8 @@ enum class Action(val displayName: String) {
     ALLOW("Allow"),
     WARN("Warn"),
     STEP_UP_AUTH("Step-Up Authentication"),
-    BLOCK_SESSION("Block Session");
+    BLOCK_SESSION("Block Session"),
+    ;
 
     companion object {
         fun from(raw: String?): Action? {
