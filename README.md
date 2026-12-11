@@ -10,9 +10,11 @@
 [![License](https://img.shields.io/badge/License-Academic%20Thesis-blue.svg)](#academic-thesis--citation) -->
 
 > **Official Thesis Title:**  
-> *Development of a Continuous Behavioral Biometric Authentication System Using One-Class Support Vector Machine and Mahalanobis Distance for Mobile Device Keystroke Dynamics*  
+> *Development of a Continuous Behavioral Biometrics Authentication System Using One-Class Support Vector Machine and Mahalanobis Distance for Mobile Device Keystroke Dynamics*  
 >  
-> **Development Team:** **Team BUGCS**  
+> **Researchers (Team BUGCS):** Ashly E. Choco, Chate Mae N. Caluba, Dhenise Ices A. Dela Cruz, and Jan Leigh Augustine S. Muñoz  
+> **Institution:** Information Technology Education Department, Garcia College of Technology, Kalibo, Aklan, Philippines  
+> **Degree:** Bachelor of Science in Computer Science (May 2026)  
 > **System Name:** **AuthentiKey**
 
 ---
@@ -36,11 +38,11 @@
   - [Encrypted Security Logging](#encrypted-security-logging)
   - [Data Privacy Consent & RA 10173 Compliance](#data-privacy-consent--ra-10173-compliance)
 - [User Experience & UI Architecture](#user-experience--ui-architecture)
-- [Repository Structure](#repository-structure)
 - [Prerequisites & Build Requirements](#prerequisites--build-requirements)
 - [Installation & Getting Started](#installation--getting-started)
 - [User Walkthrough & Operation](#user-walkthrough--operation)
 - [Privacy & Threat Mitigation](#privacy--threat-mitigation)
+- [Evaluation & Benchmark Results](#evaluation--benchmark-results)
 - [Academic Thesis & Citation](#academic-thesis--citation)
 
 ---
@@ -100,7 +102,7 @@ The following diagram illustrates the continuous end-to-end telemetry and scorin
 flowchart TD
     subgraph UI_Layer ["Android Operating System & Presentation"]
         KBD["KeystrokeIMEService (Custom IME)"]
-        TOUCH["Touch Down / Up Events\n(SystemClock.uptimeMillis)"]
+        TOUCH["Touch Down / Up Events\n(MotionEvent.eventTime / uptimeMillis)"]
         MONITOR["MainActivity Home Dashboard\n(Material 3 Expressive)"]
         STATUS_PILL["Live Telemetry & Status Pill\n(ALLOW | WARN | STEP_UP | BLOCK | PAUSED)"]
     end
@@ -165,11 +167,14 @@ flowchart TD
 
 ## Machine Learning & Biometric Engine
 
-All machine learning models and linear algebra operations are developed in **100% pure Kotlin** without requiring heavy native C++ wrappers, external Python bridges, or cloud inferences. This guarantees zero-latency, private, on-device evaluation.
+All machine learning models and linear algebra operations are developed in **100% pure Kotlin** without requiring heavy native C++ wrappers, external Python bridges, or cloud inferences. This guarantees zero-latency, private, on-device evaluation grounded in three complementary foundations:
+- **Kinematic Motor Control Theory** (Schmidt, 1975): Learned text-entry motor habits yield distinctive, repeatable typing rhythms.
+- **Multivariate Statistical Covariance Theory** (Mahalanobis, 1936; Ledoit & Wolf, 2004): Correlated dwell, flight, and IKI intervals are modeled jointly via shrinkage-regularized Mahalanobis Distance.
+- **Statistical Learning Theory** (Vapnik, 1998; Schölkopf et al., 2001): One-class novelty detection (RBF-kernel OCSVM) models the legitimate user exclusively from positive enrollment samples without requiring impostor training data.
 
 ### 1. Feature Extraction Pipeline
 
-The [`FeatureExtractor`](app/src/main/java/com/chate/thesis/FeatureExtractor.kt) class intercepts paired touch events ($t_{\text{down}}$, $t_{\text{up}}$) with millisecond precision (`SystemClock.uptimeMillis()`) and extracts three core temporal metrics:
+The [`FeatureExtractor`](app/src/main/java/com/chate/thesis/FeatureExtractor.kt) class intercepts paired touch events ($t_{\text{down}}$, $t_{\text{up}}$) with monotonic millisecond precision (`MotionEvent.eventTime` / `SystemClock.uptimeMillis()`) and extracts three core temporal metrics:
 
 - **Dwell Time ($T_{\text{dwell}}$)**: The physical duration a key remains held down.
 
@@ -278,7 +283,7 @@ $$
 
 #### Adaptive Dynamic Warning Threshold
 
-Typing cadence varies naturally under cognitive load or fatigue. To reduce false warnings for users whose recent scores remain consistently low, [`RiskScorer.adaptiveThreshold()`](app/src/main/java/com/chate/thesis/RiskScorer.kt#L195-L223) evaluates a rolling history of the last 20 composite scores (falling back to the base threshold `0.35` when fewer than 5 scores are recorded). It computes the recent upper bound $u = \mu_{\text{recent}} + 1.5 \cdot \sigma_{\text{recent}}$ (using population standard deviation). When $u < 0.35$, $\tau_{\text{warn}}$ relaxes smoothly up toward `0.55`; when $u \ge 0.35$, it stays anchored at the strict base threshold `0.35`:
+Typing cadence varies naturally under cognitive load or fatigue. To reduce false warnings for users whose recent scores remain consistently low, [`RiskScorer.adaptiveThreshold()`](app/src/main/java/com/chate/thesis/RiskScorer.kt#L196-L224) evaluates a rolling history of the last 20 composite scores (falling back to the base threshold `0.35` when fewer than 5 scores are recorded). It computes the recent upper bound $u = \mu_{\text{recent}} + 1.5 \cdot \sigma_{\text{recent}}$ (using population standard deviation). When $u < 0.35$, $\tau_{\text{warn}}$ relaxes smoothly up toward `0.55`; when $u \ge 0.35$, it stays anchored at the strict base threshold `0.35`:
 
 $$
 \tau_{\text{warn}} = \begin{cases}
@@ -348,8 +353,8 @@ stateDiagram-v2
 ### Custom Input Method Editor (IME)
 - Implemented as [`KeystrokeIMEService`](app/src/main/java/com/chate/thesis/KeystrokeIMEService.kt) extending Android's `InputMethodService`, functioning globally across messaging apps, browsers, and text fields.
 - **Biometric Status Bar**: Displays real-time operational mode, threat level, normalized anomaly score, or enrollment round badge (`R1 • 45%` / `R1 DONE`) directly above the keyboard, synchronized with persisted verifier state and seamless dynamic theme re-inflation.
-- **Dedicated Numeric Row**: Toggleable dedicated `1–0` number row above the QWERTY rows ([`KeyboardPreferences.showNumberRow`](app/src/main/java/com/chate/thesis/KeyboardPreferences.kt#L19), enabled by default).
-- **Expanded Touch Targets & High Touch Sensitivity**: Configurable via [`KeyboardPreferences.isHighTouchSensitivityEnabled`](app/src/main/java/com/chate/thesis/KeyboardPreferences.kt#L20) (enabled by default). Features zero dead-zone key styling, 48dp status bar and mode toggle controls, Row 2 outer edge-spacer touch forwarding to `a` and `l`, nearest-key container fallback, and expanded touch slop.
+- **Dedicated Numeric Row**: Toggleable dedicated `1–0` number row above the QWERTY rows ([`KeyboardPreferences.showNumberRow`](app/src/main/java/com/chate/thesis/KeyboardPreferences.kt#L78-L80), enabled by default).
+- **Expanded Touch Targets & High Touch Sensitivity**: Configurable via [`KeyboardPreferences.isHighTouchSensitivityEnabled`](app/src/main/java/com/chate/thesis/KeyboardPreferences.kt#L82-L84) (enabled by default). Features zero dead-zone key styling, 48dp status bar and mode toggle controls, Row 2 outer edge-spacer touch forwarding to `a` and `l`, nearest-key container fallback, and expanded touch slop.
 - **Typing Ergonomics**:
   - 3-state shift/caps logic via [`CapsMode`](app/src/main/java/com/chate/thesis/CapsMode.kt) (`OFF`, `ON_ONCE`, `LOCKED`).
   - Combined `?123` / `#+=` symbol and extended symbol layers, plus a floating key preview bubble.
@@ -397,8 +402,6 @@ Designed according to **Material Design 3 Expressive** specifications with custo
   2. **Enrollment** (`Biometric Enrollment`): 4-step guided wizard (`Welcome → Setup → Calibration → Ready`) featuring a **Monkeytype-style word typing arena**, **3 natural-pace rounds of 150 keystrokes each (450 total)** with resumable between-round checkpoints (IME pauses and clears its buffer at round boundaries, persisted in SQLite v2 via [`EnrollmentRoundState`](app/src/main/java/com/chate/thesis/EnrollmentRoundState.kt)), and selectable **multilingual word banks** ([`EnrollmentWordBanks`](app/src/main/java/com/chate/thesis/EnrollmentWordBanks.kt)): **English**, **Tagalog**, **Hiligaynon / Ilonggo**, and **Aklanon**.
   3. **Settings**: Keyboard/Device Admin setup, enrollment profile progress & **Reset Profile** (right to erasure), Keyboard Customization (height presets & slider, long-press mode & delay, key hints, numeric row, high touch sensitivity, vibration toggle & strength slider, keypress sound, keyboard-switch prompt & manual switcher), Appearance & Theming (theme mode, AMOLED Black, 7 palettes, 5 header effects), and Data Privacy Agreement status/viewer.
   4. **Logs** (`Security Logs`): Real-time decrypted audit feed with live search input and action filter chips (`All`, `Allow`, `Warn`, `Step-Up`, `Block`).
-
----
 
 ---
 
@@ -517,23 +520,67 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | **Direct Session Takeover** | Immediate integration with **DevicePolicyManager** terminates the session and locks the phone before data exfiltration can occur. |
 | **Regulatory Compliance & User Control (RA 10173)** | Enforces mandatory first-launch informed consent, provides transparent audit log inspection in **Logs**, and supports one-tap local biometric erasure via **Reset Profile** in **Settings**. |
 
+> [!NOTE]
+> **Current Scope & Encryption Boundary:** AuthentiKey operates strictly on Android using unimodal alphanumeric keystroke dynamics. Hardware-backed **AES-256-GCM** encryption is currently applied to `security_log.db` event payloads, while serialized model JSON files and enrollment feature data are stored in app-private local storage.
+
+---
+
+## Evaluation & Benchmark Results
+
+Empirical testing and system quality evaluation were conducted with **105 respondents** (**100 Android mobile-device users** and **5 Information Technology experts**). All **11 tested core system functions** passed their specified requirements.
+
+### Objective Biometric Performance
+
+| Metric | Evaluation Scope | Result |
+| :--- | :--- | :---: |
+| **False Acceptance Rate (FAR)** | Multi-window operational (3-strike policy) | **2.50%** |
+| **False Rejection Rate (FRR)** | Multi-window operational (3-strike policy) | **2.00%** |
+| **Equal Error Rate (EER)** | Single-window threshold sweep (20-keystroke windows) | **3.85%** |
+
+### On-Device Computational Performance
+
+Profiled across $N = 500$ timed 20-keystroke verification windows on a mid-range Android device (Samsung Galaxy A54 5G, Exynos 1380, 8 GB RAM, Android 15):
+
+| Pipeline Stage / Resource | Measured Result |
+| :--- | :---: |
+| **Feature Extraction** | `1.24 ms` |
+| **Pure-Kotlin OCSVM Evaluation** | `1.85 ms` |
+| **Mahalanobis Distance Computation** | `0.32 ms` |
+| **Score Fusion & Risk Decision** | `0.49 ms` |
+| **Average Total Authentication Latency** | **`3.90 ms`** (SD `0.42 ms`, P95 `4.68 ms`; target `< 10.0 ms`) |
+| **Memory & Storage Footprint** | **`38 MB` RAM / `< 4.2 MB` local SQLite storage** |
+
+### ISO/IEC 25010:2011 Quality & User-Perceived Evaluation
+
+Evaluated on a 5-point Likert scale across the five selected ISO/IEC 25010:2011 product quality characteristics and User-Perceived Authentication Performance:
+
+| Quality Characteristic | Sample ($n$) | Weighted Mean | SD | Verbal Interpretation |
+| :--- | :---: | :---: | :---: | :--- |
+| **Functional Suitability** | 105 | `4.60` | `0.35` | Strongly Agree (Highly Acceptable) |
+| **Performance Efficiency** | 105 | `4.53` | `0.34` | Strongly Agree (Highly Acceptable) |
+| **Portability** | 103 | `4.53` | `0.30` | Strongly Agree (Highly Acceptable) |
+| **Usability / Accessibility** | 103 | `4.38` | `0.39` | Strongly Agree (Highly Acceptable) |
+| **Security** *(IT Experts Only)* | 5 | `4.13` | `0.64` | Agree (Acceptable) |
+| **Unweighted ISO/IEC 25010 Mean** | 5 Dimensions | **`4.44`** | — | **Strongly Agree (Highly Acceptable)** |
+| **User-Perceived Authentication Performance** | 105 | **`4.48`** | `0.44` | **Strongly Agree (Highly Acceptable)** |
+
 ---
 
 ## Academic Thesis & Citation
 
-This project constitutes the practical engineering implementation of the following research thesis conducted by **Team BUGCS**:
+This project constitutes the practical engineering implementation of the following undergraduate computer science thesis conducted by **Team BUGCS** at **Garcia College of Technology** (Kalibo, Aklan, Philippines):
 
 ```bibtex
-@mastersthesis{bugcs2026authentikey,
-  author       = {{Team BUGCS}},
-  title        = {Development of a Continuous Behavioral Biometric Authentication System 
-                  Using One-Class Support Vector Machine and Mahalanobis Distance for 
+@misc{choco2026authentikey,
+  author       = {Choco, Ashly E. and Caluba, Chate Mae N. and Dela Cruz, Dhenise Ices A. and Mu{\~n}oz, Jan Leigh Augustine S.},
+  title        = {Development of a Continuous Behavioral Biometrics Authentication System
+                  Using One-Class Support Vector Machine and Mahalanobis Distance for
                   Mobile Device Keystroke Dynamics},
-  howpublished = {AuthentiKey Behavioral Biometric Authentication System},
+  howpublished = {Bachelor of Science in Computer Science Thesis, Information Technology Education Department, Garcia College of Technology},
+  address      = {Kalibo, Aklan, Philippines},
+  month        = may,
   year         = {2026},
-  school       = {College of Computer Studies},
-  address      = {Philippines},
-  note         = {Android Native Zero-Trust Behavioral Biometrics Implementation.}
+  note         = {Team BUGCS — Android Native Zero-Trust Behavioral Biometrics Implementation (AuthentiKey).}
 }
 ```
 
